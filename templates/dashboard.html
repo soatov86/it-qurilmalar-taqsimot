@@ -1,0 +1,129 @@
+{% extends "base.html" %}
+{% block title %}{{ _("Bosh sahifa") }} - {{ _("IT Qurilmalar Taqsimot Tizimi") }}{% endblock %}
+{% block content %}
+<div class="page-header">
+    <div>
+        <h1 class="page-title">{{ _("Boshqaruv paneli") }}</h1>
+        <p class="page-subtitle">{{ _("Salom, {0}! Qurilmalar holati bo'yicha umumiy ko'rinish.", user.full_name or user.login) }}</p>
+    </div>
+</div>
+
+{% set jami = stat.jami_qurilmalar %}
+{% macro pct(n, total) %}{{ ((n / total) * 100)|round(1) if total else 0 }}{% endmacro %}
+
+<div class="stats-grid">
+    <div class="stat-card stat-primary">
+        <div class="stat-body">
+            <div class="stat-number">{{ stat.jami_qurilmalar }}</div>
+            <div class="stat-label">{{ _("Jami qurilmalar") }}</div>
+            <div class="stat-foot">{{ _("Ro'yxatdagi barcha qurilmalar") }}</div>
+        </div>
+        <span class="stat-icon">{{ icon('package') }}</span>
+    </div>
+    <div class="stat-card stat-info">
+        <div class="stat-body">
+            <div class="stat-number">{{ stat.band_qurilmalar }}</div>
+            <div class="stat-label">{{ _("Band (berilgan)") }}</div>
+            <div class="stat-foot">{{ _("{0}% foydalanishda", pct(stat.band_qurilmalar, jami)) }}</div>
+        </div>
+        <span class="stat-icon">{{ icon('user-check') }}</span>
+    </div>
+    <div class="stat-card stat-success">
+        <div class="stat-body">
+            <div class="stat-number">{{ stat.bos_qurilmalar }}</div>
+            <div class="stat-label">{{ _("Bo'sh (kutilmoqda)") }}</div>
+            <div class="stat-foot">{{ _("Berishga tayyor") }}</div>
+        </div>
+        <span class="stat-icon">{{ icon('inbox') }}</span>
+    </div>
+    <div class="stat-card stat-danger">
+        <div class="stat-body">
+            <div class="stat-number">{{ stat.hisobdan_chiqarilgan }}</div>
+            <div class="stat-label">{{ _("Hisobdan chiqarilgan") }}</div>
+            <div class="stat-foot">{{ _("{0}% jami qurilmalardan", pct(stat.hisobdan_chiqarilgan, jami)) }}</div>
+        </div>
+        <span class="stat-icon">{{ icon('archive-x') }}</span>
+    </div>
+    <div class="stat-card stat-warning">
+        <div class="stat-body">
+            <div class="stat-number">{{ stat.jami_xodimlar }}</div>
+            <div class="stat-label">{{ _("Jami xodimlar") }}</div>
+            <div class="stat-foot">{{ _("Ro'yxatdagi xodimlar") }}</div>
+        </div>
+        <span class="stat-icon">{{ icon('users') }}</span>
+    </div>
+</div>
+
+{% if jami %}
+<div class="card">
+    <div class="card-head">
+        <h2>{{ _("Qurilmalar holati") }}</h2>
+        <small>{{ _("{0} ta qurilma", jami) }}</small>
+    </div>
+    <div class="seg-bar" role="img" aria-label="{{ _('Qurilmalar holati') }}">
+        <span class="c-primary" style="width: {{ pct(stat.band_qurilmalar, jami) }}%"></span>
+        <span class="c-success" style="width: {{ pct(stat.bos_qurilmalar, jami) }}%"></span>
+        <span class="c-danger" style="width: {{ pct(stat.hisobdan_chiqarilgan, jami) }}%"></span>
+    </div>
+    <div class="seg-legend">
+        <span><i class="dot c-primary"></i>{{ _("Berilgan") }}<b>{{ stat.band_qurilmalar }}</b></span>
+        <span><i class="dot c-success"></i>{{ _("Bo'sh") }}<b>{{ stat.bos_qurilmalar }}</b></span>
+        <span><i class="dot c-danger"></i>{{ _("Hisobdan chiqarilgan") }}<b>{{ stat.hisobdan_chiqarilgan }}</b></span>
+    </div>
+</div>
+{% endif %}
+
+<div class="two-columns">
+    <div class="card">
+        <div class="card-head">
+            <h2>{{ _("Qurilmalar turi bo'yicha") }}</h2>
+            <small>{{ _("{0} ta tur", stat.qurilmalar_turi|length) }}</small>
+        </div>
+        {% if stat.qurilmalar_turi %}
+        {% set max_t = stat.qurilmalar_turi|map(attribute=1)|max %}
+        <ul class="bar-list table-scroll">
+            {% for turi, son in stat.qurilmalar_turi|sort(attribute=1, reverse=True) %}
+            <li class="bar-row">
+                <div class="bar-top"><span>{{ turi }}</span><span>{{ son }}</span></div>
+                <div class="bar-track"><div class="bar-fill" style="width: {{ pct(son, max_t) }}%"></div></div>
+            </li>
+            {% endfor %}
+        </ul>
+        {% else %}
+        <p class="empty-text with-icon">{{ _("Hozircha qurilmalar yo'q") }}</p>
+        {% endif %}
+    </div>
+
+    <div class="card">
+        <div class="card-head">
+            <h2>{{ _("Bo'limlar bo'yicha (faol taqsimotlar)") }}</h2>
+            <small>{{ _("{0} ta bo'lim", stat.qurilmalar_bo_lim|length) }}</small>
+        </div>
+        {% if stat.qurilmalar_bo_lim %}
+        {% set max_b = stat.qurilmalar_bo_lim|map(attribute=1)|max %}
+        <ul class="bar-list table-scroll">
+            {% for bo_lim, son in stat.qurilmalar_bo_lim|sort(attribute=1, reverse=True) %}
+            <li class="bar-row">
+                <div class="bar-top"><span>{{ bo_lim }}</span><span>{{ son }}</span></div>
+                <div class="bar-track"><div class="bar-fill alt" style="width: {{ pct(son, max_b) }}%"></div></div>
+            </li>
+            {% endfor %}
+        </ul>
+        {% else %}
+        <p class="empty-text with-icon">{{ _("Hozircha faol taqsimotlar yo'q") }}</p>
+        {% endif %}
+    </div>
+</div>
+
+<div class="quick-actions">
+    {% if perms.xodimlar.add %}
+    <a href="/xodimlar" class="btn"><span class="qa-ico">{{ icon('users') }}</span>{{ _("Xodim qo'shish") }}</a>
+    {% endif %}
+    {% if perms.qurilmalar.add %}
+    <a href="/qurilmalar" class="btn"><span class="qa-ico">{{ icon('package') }}</span>{{ _("Qurilma qo'shish") }}</a>
+    {% endif %}
+    {% if perms.taqsimot.view %}
+    <a href="/taqsimot" class="btn btn-success"><span class="qa-ico">{{ icon('clipboard') }}</span>{{ _("Qurilmalar statusi") }}</a>
+    {% endif %}
+</div>
+{% endblock %}

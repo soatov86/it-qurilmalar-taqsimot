@@ -1,0 +1,74 @@
+{% extends "base.html" %}
+{% block title %}{{ _("Qurilmalar statusi") }} - {{ _("IT Qurilmalar Taqsimot Tizimi") }}{% endblock %}
+{% block footer %}{% endblock %}
+{% block content %}
+<div class="page-header">
+    <h1 class="page-title">{{ _("Qurilmalar statusi") }}</h1>
+    {% if perms.taqsimot.view %}
+    <div class="header-actions">
+        <a href="/taqsimot/excel" data-export="1" class="btn btn-info" title="{{ _('Excelga eksport qilish') }}">{{ icon('download') }}{{ _("Excelga eksport") }}</a>
+    </div>
+    {% endif %}
+</div>
+
+{% if msg %}
+<div class="alert {{ 'alert-success' if not request.query_params.get('kind') == 'error' else 'alert-error' }}">{{ _(msg) }}</div>
+{% endif %}
+
+<div class="card">
+    <table class="table table-data" id="table-taqsimot" data-server="1" data-total="{{ pg.total }}" data-page="{{ pg.page }}" data-per="{{ pg.per }}">
+        <thead>
+            <tr>
+                <th><span class="col-name">{{ _("Inventar raqami") }}</span><input type="text" class="col-filter" placeholder="{{ _('Filtr') }}" autocomplete="off"></th>
+                <th><span class="col-name">{{ _("Turi") }}</span><input type="text" class="col-filter" placeholder="{{ _('Filtr') }}" autocomplete="off"></th>
+                <th><span class="col-name">{{ _("Modeli") }}</span><input type="text" class="col-filter" placeholder="{{ _('Filtr') }}" autocomplete="off"></th>
+                <th><span class="col-name">{{ _("Seria raqami") }}</span><input type="text" class="col-filter" placeholder="{{ _('Filtr') }}" autocomplete="off"></th>
+                <th><span class="col-name">{{ _("Status") }}</span><input type="text" class="col-filter" placeholder="{{ _('Filtr') }}" autocomplete="off"></th>
+                <th><span class="col-name">{{ _("Xodim") }}</span><input type="text" class="col-filter" placeholder="{{ _('Filtr') }}" autocomplete="off"></th>
+                <th><span class="col-name">{{ _("Vaqt") }}</span><input type="text" class="col-filter" placeholder="{{ _('Filtr') }}" autocomplete="off"></th>
+                <th><span class="col-name">{{ _("Foydalanuvchi") }}</span><input type="text" class="col-filter" placeholder="{{ _('Filtr') }}" autocomplete="off"></th>
+                <th>{{ _("Amallar") }}</th>
+            </tr>
+        </thead>
+        <tbody>
+            {% for q, t in qurilmalar_tarixi %}
+            <tr>
+                <td>{{ q.inventar_raqami }}</td>
+                <td>{{ q.turi }}</td>
+                <td>{{ q.modeli }}</td>
+                <td>{{ q.seria_raqami }}</td>
+                <td>
+                    {% if q.status == 'berilgan' %}
+                    <span class="badge badge-band">{{ _("Berilgan") }}</span>
+                    {% elif q.status == 'hisobdan_chiqarilgan' %}
+                    <span class="badge badge-qaytarilgan">{{ _("Hisobdan chiqarilgan") }}</span>
+                    {% else %}
+                    <span class="badge badge-bosh">{{ _("Qaytarilgan") }}</span>
+                    {% endif %}
+                </td>
+                <td>
+                    {% if t and q.status == 'berilgan' %}
+                    {{ t.xodim.ism_familiyasi }} ({{ t.xodim.tabel_raqami }})
+                    {% else %}—{% endif %}
+                </td>
+                <td>
+                    {% if t %}{{ t.vaqt|vaqt }}{% else %}—{% endif %}
+                </td>
+                <td>{% if t %}{{ t | operator }}{% else %}—{% endif %}</td>
+                <td class="actions-cell">
+                    {% if perms.tarix.view %}
+                    <a class="btn btn-sm btn-info" href="/taqsimot/tarix?q={{ q.inventar_raqami }}" title="{{ _('Qurilma tarixi') }}" aria-label="{{ _('Qurilma tarixi') }}">{{ icon('history') }}</a>
+                    {% else %}—{% endif %}
+                </td>
+            </tr>
+            {% else %}
+            <tr><td colspan="9" class="empty-text">{{ _("Hech narsa topilmadi") if pg.filters else _("Hozircha qurilmalar yo'q") }}</td></tr>
+            {% endfor %}
+        </tbody>
+    </table>
+</div>
+
+<script>
+initDataTable('taqsimot', 10);
+</script>
+{% endblock %}

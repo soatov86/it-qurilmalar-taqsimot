@@ -1,0 +1,229 @@
+{% extends "base.html" %}
+{% block title %}{{ _("Admin panel") }} - {{ _("IT Qurilmalar Taqsimot Tizimi") }}{% endblock %}
+{% block footer %}{% endblock %}
+{% block content %}
+<div class="page-header">
+    <h1 class="page-title">{{ _("Admin panel") }}</h1>
+    <div class="header-actions">
+        <a href="/admin/database" class="btn btn-secondary">{{ icon('database') }}{{ _("Ma'lumotlar bazasi") }}</a>
+        <button class="btn btn-primary" onclick="openAddUserModal()">{{ icon('plus') }}{{ _("Yangi foydalanuvchi") }}</button>
+    </div>
+</div>
+
+{% if msg %}
+<div class="alert {{ 'alert-success' if not request.query_params.get('kind') == 'error' else 'alert-error' }}">{{ _(msg) }}</div>
+{% endif %}
+
+
+<div class="card">
+    <h2>{{ _("Foydalanuvchilar") }}</h2>
+    <table class="table table-data" id="table-users">
+        <thead>
+            <tr>
+                <th><span class="col-name">{{ _("Login") }}</span><input type="text" class="col-filter" placeholder="{{ _('Filtr') }}" autocomplete="off"></th>
+                <th><span class="col-name">{{ _("Ism familiyasi") }}</span><input type="text" class="col-filter" placeholder="{{ _('Filtr') }}" autocomplete="off"></th>
+                <th><span class="col-name">{{ _("Tabel raqami") }}</span><input type="text" class="col-filter" placeholder="{{ _('Filtr') }}" autocomplete="off"></th>
+                <th><span class="col-name">{{ _("Telefon") }}</span><input type="text" class="col-filter" placeholder="{{ _('Filtr') }}" autocomplete="off"></th>
+                <th><span class="col-name">{{ _("Rol") }}</span><input type="text" class="col-filter" placeholder="{{ _('Filtr') }}" autocomplete="off"></th>
+                <th><span class="col-name">{{ _("Huquqlar") }}</span><input type="text" class="col-filter" placeholder="{{ _('Filtr') }}" autocomplete="off"></th>
+                <th><span class="col-name">{{ _("Izoh") }}</span><input type="text" class="col-filter" placeholder="{{ _('Filtr') }}" autocomplete="off"></th>
+                <th><span class="col-name">{{ _("Foydalanuvchi") }}</span><input type="text" class="col-filter" placeholder="{{ _('Filtr') }}" autocomplete="off"></th>
+                <th>{{ _("Amallar") }}</th>
+            </tr>
+        </thead>
+        <tbody>
+            {% for u, perm_count in user_info %}
+            <tr>
+                <td><strong>{{ u.login }}</strong></td>
+                <td>{{ u.full_name or '—' }}</td>
+                <td>{{ u.tabel_raqami or '—' }}</td>
+                <td class="nowrap">{{ u.telefon or '—' }}</td>
+                <td>
+                    {% if u.role == 'admin' %}
+                    <span class="badge badge-admin">{{ _("Admin") }}</span>
+                    {% else %}
+                    <span class="badge badge-user">{{ _("User") }}</span>
+                    {% endif %}
+                </td>
+                <td>
+                    {% if u.role == 'admin' %}
+                    <span class="badge badge-admin">{{ _("To'liq") }}</span>
+                    {% else %}
+                    {{ _("{0} ta huquq", perm_count) }}
+                    {% endif %}
+                </td>
+                <td class="cell-note"{% if u.izoh %} title="{{ u.izoh }}"{% endif %}>{{ u.izoh or '—' }}</td>
+                <td>{{ u | operator }}</td>
+                <td class="actions-cell">
+                    {% if u.role != 'admin' %}
+                    <a href="/admin/permissions?user_id={{ u.id }}" class="btn btn-sm btn-primary" title="{{ _('Huquqlar') }}" aria-label="{{ _('Huquqlar') }}">{{ icon('lock') }}</a>
+                    {% endif %}
+                    <button class="btn btn-sm btn-warning" data-id="{{ u.id }}" data-login="{{ u.login }}"
+                            title="{{ _('Parolni yangilash') }}" aria-label="{{ _('Parolni yangilash') }}"
+                            onclick="openPassModal(this)">{{ icon('key') }}</button>
+                    {% if u.id != current_admin_id %}
+                    <button class="btn btn-sm btn-warning" title="{{ _('Tahrirlash') }}"
+                            data-id="{{ u.id }}" data-login="{{ u.login }}" data-full-name="{{ u.full_name or '' }}" data-role="{{ u.role }}"
+                            data-tabel="{{ u.tabel_raqami or '' }}" data-telefon="{{ u.telefon or '' }}" data-izoh="{{ u.izoh or '' }}"
+                            onclick="openEditUserModal(this)">{{ icon('edit') }}</button>
+                    <button class="btn btn-sm btn-danger" title="{{ _("O'chirish") }}" data-id="{{ u.id }}" data-login="{{ u.login }}"
+                            onclick="deleteUser(this)">{{ icon('trash') }}</button>
+                    {% else %}
+                    <span class="empty-text">{{ _("(siz)") }}</span>
+                    {% endif %}
+                </td>
+            </tr>
+            {% endfor %}
+        </tbody>
+    </table>
+</div>
+
+<!-- Yangi foydalanuvchi modali -->
+<div id="add-user-modal" class="modal hidden">
+    <div class="modal-content card">
+        <h2>{{ _("Yangi foydalanuvchi") }}</h2>
+        <form method="post" action="/admin/users/create" class="form-grid">
+            <div class="form-group">
+                <label>{{ _("Login *") }}</label>
+                <input type="text" name="login" required minlength="3" maxlength="50" placeholder="{{ _('Masalan: karimov') }}">
+            </div>
+            <div class="form-group">
+                <label>{{ _("Parol *") }}</label>
+                <input type="password" name="password" required minlength="4" placeholder="{{ _('Kamida 4 belgi') }}">
+            </div>
+            <div class="form-group">
+                <label>{{ _("Ism familiyasi") }}</label>
+                <input type="text" name="full_name" maxlength="150" placeholder="{{ _('Masalan: Karimov Aziz') }}">
+            </div>
+            <div class="form-group">
+                <label>{{ _("Tabel raqami") }}</label>
+                <input type="text" name="tabel_raqami" maxlength="20" placeholder="{{ _('Masalan: 1234') }}">
+            </div>
+            <div class="form-group">
+                <label>{{ _("Telefon") }}</label>
+                <input type="tel" name="telefon" maxlength="30" placeholder="{{ _('Masalan: +998 90 123 45 67') }}">
+            </div>
+            <div class="form-group">
+                <label>{{ _("Rol") }}</label>
+                <select name="role">
+                    <option value="user">{{ _("User (cheklangan huquqlar)") }}</option>
+                    <option value="admin">{{ _("Admin (to'liq huquqlar)") }}</option>
+                </select>
+            </div>
+            <div class="form-group form-full">
+                <label>{{ _("Izoh") }}</label>
+                <textarea name="izoh" rows="2" maxlength="1000" placeholder="{{ _('Ixtiyoriy') }}"></textarea>
+            </div>
+            <div class="form-actions">
+                <button type="submit" class="btn btn-primary">{{ _("Qo'shish") }}</button>
+                <button type="button" class="btn btn-secondary" onclick="closeModal('add-user-modal')">{{ _("Bekor qilish") }}</button>
+            </div>
+        </form>
+    </div>
+</div>
+
+<!-- Foydalanuvchini tahrirlash modali -->
+<div id="edit-user-modal" class="modal hidden">
+    <div class="modal-content card">
+        <h2>{{ _("Foydalanuvchini tahrirlash") }}</h2>
+        <form method="post" action="" id="edit-user-form" class="form-grid">
+            <div class="form-group">
+                <label>{{ _("Login *") }}</label>
+                <input type="text" name="login" id="edit_user_login" required minlength="3" maxlength="50" autocomplete="off">
+            </div>
+            <div class="form-group">
+                <label>{{ _("Ism familiyasi") }}</label>
+                <input type="text" name="full_name" id="edit_user_full_name" maxlength="150">
+            </div>
+            <div class="form-group">
+                <label>{{ _("Tabel raqami") }}</label>
+                <input type="text" name="tabel_raqami" id="edit_user_tabel" maxlength="20">
+            </div>
+            <div class="form-group">
+                <label>{{ _("Telefon") }}</label>
+                <input type="tel" name="telefon" id="edit_user_telefon" maxlength="30">
+            </div>
+            <div class="form-group">
+                <label>{{ _("Rol") }}</label>
+                <select name="role" id="edit_user_role">
+                    <option value="user">{{ _("User (cheklangan huquqlar)") }}</option>
+                    <option value="admin">{{ _("Admin (to'liq huquqlar)") }}</option>
+                </select>
+            </div>
+            <div class="form-group form-full">
+                <label>{{ _("Izoh") }}</label>
+                <textarea name="izoh" id="edit_user_izoh" rows="2" maxlength="1000" placeholder="{{ _('Ixtiyoriy') }}"></textarea>
+            </div>
+            <div class="form-actions">
+                <button type="submit" class="btn btn-primary">{{ _("Yangilash") }}</button>
+                <button type="button" class="btn btn-secondary" onclick="closeModal('edit-user-modal')">{{ _("Bekor qilish") }}</button>
+            </div>
+        </form>
+    </div>
+</div>
+
+<!-- Parolni tiklash modali -->
+<div id="pass-modal" class="modal hidden">
+    <div class="modal-content card">
+        <h2>{{ _("Parolni yangilash") }}</h2>
+        <form method="post" action="" id="pass-form" class="form-grid">
+            <div class="form-group">
+                <label>{{ _("Login") }}</label>
+                <input type="text" id="pass_login" disabled>
+            </div>
+            <div class="form-group">
+                <label>{{ _("Yangi parol *") }}</label>
+                <input type="password" name="password" required minlength="4" placeholder="{{ _('Kamida 4 belgi') }}">
+            </div>
+            <div class="form-actions">
+                <button type="submit" class="btn btn-primary">{{ _("Yangilash") }}</button>
+                <button type="button" class="btn btn-secondary" onclick="closeModal('pass-modal')">{{ _("Bekor qilish") }}</button>
+            </div>
+        </form>
+    </div>
+</div>
+
+<script>
+initDataTable('users', 10);
+function openAddUserModal() {
+    document.getElementById('add-user-modal').classList.remove('hidden');
+}
+// Qiymatlar data-* atributlaridan olinadi (ismda apostrof bo'lsa ham JS buzilmaydi)
+function openEditUserModal(btn) {
+    const d = btn.dataset;
+    document.getElementById('edit-user-form').action = `/admin/users/${d.id}/update`;
+    document.getElementById('edit_user_login').value = d.login;
+    document.getElementById('edit_user_full_name').value = d.fullName || '';
+    document.getElementById('edit_user_role').value = d.role;
+    document.getElementById('edit_user_tabel').value = d.tabel || '';
+    document.getElementById('edit_user_telefon').value = d.telefon || '';
+    document.getElementById('edit_user_izoh').value = d.izoh || '';
+    document.getElementById('edit-user-modal').classList.remove('hidden');
+    document.getElementById('edit_user_login').focus();
+}
+function openPassModal(btn) {
+    document.getElementById('pass-form').action = `/admin/users/${btn.dataset.id}/reset_password`;
+    document.getElementById('pass_login').value = btn.dataset.login;
+    document.getElementById('pass-modal').classList.remove('hidden');
+}
+function closeModal(id) {
+    document.getElementById(id).classList.add('hidden');
+}
+function deleteUser(btn) {
+    const id = btn.dataset.id, login = btn.dataset.login;
+    if (confirm(t("\"{0}\" foydalanuvchisini o'chirmoqchimisiz?", login))) {
+        const form = document.createElement('form');
+        form.method = 'POST';
+        form.action = `/admin/users/${id}/delete`;
+        document.body.appendChild(form);
+        form.submit();
+    }
+}
+document.querySelectorAll('.modal').forEach(m => {
+    m.addEventListener('click', e => { if (e.target === m) m.classList.add('hidden'); });
+});
+document.addEventListener('keydown', e => {
+    if (e.key === 'Escape') document.querySelectorAll('.modal').forEach(m => m.classList.add('hidden'));
+});
+</script>
+{% endblock %}

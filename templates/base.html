@@ -1,0 +1,195 @@
+<!DOCTYPE html>
+<html lang="{{ lang }}">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>{% block title %}{{ _("IT Qurilmalar Taqsimot Tizimi") }}{% endblock %}</title>
+    <script>
+        // Saqlangan temani renderdan OLDIN qo'llash (miltillamasligi uchun).
+        // Saqlanmagan bo'lsa — tizim (OS) sozlamasiga qaraladi.
+        (function () {
+            var t = null;
+            try { t = localStorage.getItem('theme'); } catch (e) {}
+            if (!t) t = window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light';
+            document.documentElement.setAttribute('data-theme', t);
+            // Yon panel yig'ilgan holatini ham renderdan oldin qo'llash
+            try { if (localStorage.getItem('sidebar') === 'collapsed') document.documentElement.classList.add('sb-collapsed'); } catch (e) {}
+        })();
+        // Ko'p tillilik (JS): t("o'zbekcha matn", arg0, arg1...) — tanlangan tilga tarjima
+        window.I18N = {{ i18n_js | tojson }};
+        window.t = function (s) {
+            var out = (window.I18N && window.I18N[s]) || s;
+            for (var i = 1; i < arguments.length; i++) out = out.split('{' + (i - 1) + '}').join(arguments[i]);
+            return out;
+        };
+    </script>
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap">
+    <link rel="stylesheet" href="/static/style.css?v=39">
+    <script src="/static/js/table-tools.js?v=13"></script>
+    <script src="/static/js/autocomplete.js?v=1"></script>
+</head>
+<body class="{{ 'has-sidebar' if user else 'no-sidebar' }}">
+    {% include "_icons.html" %}
+
+    {# Til tanlagichi (joriy sahifaga qaytadi) #}
+    {% set lang_next = request.url.path ~ (('?' ~ request.url.query) if request.url.query else '') %}
+    {% macro lang_switch(extra_class='') %}
+    <div class="lang-switch {{ extra_class }}" role="group" aria-label="{{ _('Til') }}">
+        {% for code, name in langs.items() %}
+        <a href="/lang/{{ code }}?next={{ lang_next | urlencode }}" class="{{ 'active' if code == lang }}" title="{{ name }}" hreflang="{{ code }}">{{ code | upper }}</a>
+        {% endfor %}
+    </div>
+    {% endmacro %}
+
+    {% if user %}
+    <aside class="sidebar" id="sidebar">
+        <div class="sidebar-brand">
+            <span class="brand-mark">{{ icon('monitor') }}</span>
+            <span class="brand-text">
+                <strong>{{ _("IT Qurilmalar") }}</strong>
+                <small>{{ _("Taqsimot tizimi") }}</small>
+            </span>
+            <button type="button" class="sidebar-collapse" onclick="toggleCollapse()" aria-label="{{ _("Panelni yig'ish") }}" title="{{ _("Panelni yig'ish") }}">
+                <span class="sc-collapse">{{ icon('chevrons-left') }}</span><span class="sc-pin">{{ icon('chevrons-right') }}</span>
+            </button>
+        </div>
+
+        <nav class="sidebar-nav">
+            <div class="nav-section">{{ _("Asosiy") }}</div>
+            {% if perms.dashboard.view %}
+            <a href="/dashboard" class="nav-item {{ 'active' if request.url.path == '/dashboard' }}">{{ icon('dashboard') }}{{ _("Bosh sahifa") }}</a>
+            {% endif %}
+            {% if perms.xodimlar.view %}
+            <a href="/xodimlar" class="nav-item {{ 'active' if '/xodimlar' in request.url.path }}">{{ icon('users') }}{{ _("Xodimlar") }}</a>
+            {% endif %}
+            {% if perms.qurilmalar.view %}
+            <a href="/qurilmalar" class="nav-item {{ 'active' if '/qurilmalar' in request.url.path }}">{{ icon('package') }}{{ _("Qurilmalar") }}</a>
+            {% endif %}
+            {% if perms.taqsimot.view or perms.tarix.view %}
+            <div class="nav-section">{{ _("Taqsimot") }}</div>
+            {% endif %}
+            {% if perms.taqsimot.view %}
+            <a href="/taqsimot" class="nav-item {{ 'active' if request.url.path == '/taqsimot' }}">{{ icon('clipboard') }}{{ _("Qurilmalar statusi") }}</a>
+            {% endif %}
+            {% if perms.tarix.view %}
+            <a href="/taqsimot/tarix" class="nav-item {{ 'active' if request.url.path == '/taqsimot/tarix' }}">{{ icon('history') }}{{ _("Qurilmalar tarixi") }}</a>
+            {% endif %}
+            {% if user.role == 'admin' %}
+            <div class="nav-section">{{ _("Boshqaruv") }}</div>
+            <a href="/admin" class="nav-item {{ 'active' if request.url.path.startswith('/admin') and not request.url.path.startswith('/admin/database') }}">{{ icon('shield') }}{{ _("Admin panel") }}</a>
+            <a href="/admin/database" class="nav-item {{ 'active' if request.url.path.startswith('/admin/database') }}">{{ icon('database') }}{{ _("Ma'lumotlar bazasi") }}</a>
+            {% endif %}
+        </nav>
+
+        <div class="sidebar-user">
+            <span class="avatar">{{ (user.full_name or user.login)[:1]|upper }}</span>
+            <span class="user-meta">
+                <strong>{{ user.full_name or user.login }}</strong>
+                <small>{{ user.login }} · {{ _("Admin") if user.role == 'admin' else _("Foydalanuvchi") }}</small>
+            </span>
+            <form method="post" action="/logout" class="logout-form">
+                <button type="submit" class="icon-btn" title="{{ _('Chiqish') }} ({{ user.login }})" aria-label="{{ _('Chiqish') }}">{{ icon('logout') }}</button>
+            </form>
+        </div>
+    </aside>
+    <div class="sidebar-backdrop" onclick="toggleSidebar(false)"></div>
+
+    <div class="shell">
+        <header class="topbar">
+            <button type="button" class="icon-btn menu-btn" onclick="menuButton()" aria-label="{{ _('Menyu') }}" title="{{ _('Menyu') }}">{{ icon('menu') }}</button>
+            <div class="topbar-title">
+                <span class="crumb-root">{{ _("IT Qurilmalar") }}</span>
+                {{ icon('chevron-right', 'crumb-sep') }}
+                <span class="crumb-current">{% block topbar_title %}{{ self.title().split(' - ')[0] }}{% endblock %}</span>
+            </div>
+            <div class="topbar-actions">
+                <span class="topbar-date">{{ today }}</span>
+                {{ lang_switch() }}
+                <button type="button" class="icon-btn theme-toggle" onclick="toggleTheme()" title="{{ _("Yorug'/qorong'u rejim") }}" aria-label="{{ _("Yorug'/qorong'u rejim") }}">
+                    <span class="theme-ico-dark">{{ icon('moon') }}</span><span class="theme-ico-light">{{ icon('sun') }}</span>
+                </button>
+            </div>
+        </header>
+    {% else %}
+    <div class="float-actions">
+        {{ lang_switch() }}
+        <button type="button" class="icon-btn theme-toggle" onclick="toggleTheme()" title="{{ _("Yorug'/qorong'u rejim") }}" aria-label="{{ _("Yorug'/qorong'u rejim") }}">
+            <span class="theme-ico-dark">{{ icon('moon') }}</span><span class="theme-ico-light">{{ icon('sun') }}</span>
+        </button>
+    </div>
+    {% endif %}
+
+        <main class="container">
+            {% block content %}{% endblock %}
+        </main>
+
+        {% block footer %}
+        <footer class="footer">
+            <p>© {{ today[:4] }} {{ _("IT Qurilmalar Taqsimot Tizimi") }}</p>
+        </footer>
+        {% endblock %}
+
+    {% if user %}
+    </div>
+    {% endif %}
+
+    <script>
+    function toggleTheme() {
+        var root = document.documentElement;
+        var next = root.getAttribute('data-theme') === 'dark' ? 'light' : 'dark';
+        root.setAttribute('data-theme', next);
+        try { localStorage.setItem('theme', next); } catch (e) {}
+    }
+    function toggleSidebar(force) {
+        var open = typeof force === 'boolean' ? force : !document.body.classList.contains('sidebar-open');
+        document.body.classList.toggle('sidebar-open', open);
+    }
+    // Katta ekranda: yon panelni yig'ish / ochiq qoldirish (holat eslab qolinadi)
+    function toggleCollapse() {
+        var root = document.documentElement;
+        var collapsed = !root.classList.contains('sb-collapsed');
+        root.classList.toggle('sb-collapsed', collapsed);
+        try { localStorage.setItem('sidebar', collapsed ? 'collapsed' : 'expanded'); } catch (e) {}
+        syncCollapseBtn();
+        // Yig'ilgandan keyin sichqoncha hali panel ustida bo'lsa ham darhol yopilsin
+        var sb = document.getElementById('sidebar');
+        if (sb && collapsed && sb.matches(':hover')) { sb.classList.add('sb-no-hover'); sb.addEventListener('mouseleave', function h() { sb.classList.remove('sb-no-hover'); sb.removeEventListener('mouseleave', h); }); }
+    }
+    function syncCollapseBtn() {
+        var b = document.querySelector('.sidebar-collapse');
+        if (!b) return;
+        var label = document.documentElement.classList.contains('sb-collapsed') ? t("Panelni ochiq qoldirish") : t("Panelni yig'ish");
+        b.title = label;
+        b.setAttribute('aria-label', label);
+    }
+    // Topbar menyu tugmasi (faqat telefonda ko'rinadi): chiqib keluvchi menyu
+    function menuButton() {
+        if (window.matchMedia('(max-width: 960px)').matches) toggleSidebar();
+        else toggleCollapse();
+    }
+    syncCollapseBtn();
+    // Flash xabarni bir necha soniyadan keyin yashirish
+    document.querySelectorAll('.container > .alert').forEach(function (a) {
+        var close = document.createElement('button');
+        close.type = 'button';
+        close.className = 'alert-close';
+        close.setAttribute('aria-label', t('Yopish'));
+        close.innerHTML = '&times;';
+        close.onclick = function () { a.remove(); };
+        a.appendChild(close);
+        if (a.classList.contains('alert-success')) {
+            setTimeout(function () { a.classList.add('alert-fade'); setTimeout(function () { a.remove(); }, 400); }, 5000);
+        }
+    });
+    // Ochiq modal bo'lsa sahifa scrollini to'xtatish
+    (function () {
+        var sync = function () {
+            document.body.classList.toggle('modal-open', !!document.querySelector('.modal:not(.hidden)'));
+        };
+        new MutationObserver(sync).observe(document.body, { subtree: true, attributes: true, attributeFilter: ['class'] });
+    })();
+    </script>
+</body>
+</html>

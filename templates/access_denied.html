@@ -1,0 +1,18 @@
+{% extends "base.html" %}
+{% block title %}{{ _("Ruxsat yo'q") }} - {{ _("IT Qurilmalar Taqsimot Tizimi") }}{% endblock %}
+{% block content %}
+<div class="denied-wrap">
+    <div class="card denied-card">
+        <div class="denied-icon">{{ icon('ban') }}</div>
+        <h1 class="denied-title">{{ _("Ruxsat yo'q") }}</h1>
+        <p class="denied-text">
+            {{ _("Sizda bu amalni bajarish huquqi yo'q.") }}<br>
+            {{ _("Kerakli huquqni administratordan so'rashingiz mumkin.") }}
+        </p>
+        <div class="denied-actions">
+            {# "/" foydalanuvchi ko'ra oladigan birinchi sahifaga yo'naltiradi #}
+            <a href="/" class="btn btn-primary">{{ icon('arrow-left') }}{{ _("Ortga qaytish") }}</a>
+        </div>
+    </div>
+</div>
+{% endblock %}

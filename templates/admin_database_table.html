@@ -1,0 +1,65 @@
+{% extends "base.html" %}
+{% block title %}{{ table_name }} - {{ _("Ma'lumotlar bazasi") }}{% endblock %}
+{% block footer %}{% endblock %}
+{% block content %}
+<div class="page-header">
+    <h1 class="page-title">{{ icon('table') }}{{ table_name }} <span class="db-count">{{ _("({0} ta qator)", total) }}</span></h1>
+    <div class="header-actions">
+        <a href="/admin/database" class="btn btn-secondary">{{ icon('arrow-left') }}{{ _("Jadvallar") }}</a>
+        <a href="/admin/database/table/{{ table_name }}/structure" class="btn btn-secondary">{{ icon('table') }}{{ _("Struktura") }}</a>
+    </div>
+</div>
+
+{% if msg %}
+<div class="alert {{ 'alert-error' if request.query_params.get('kind') == 'error' else 'alert-success' }}">{{ _(msg) }}</div>
+{% endif %}
+
+<div class="card">
+    <div class="table-toolbar">
+        <input type="text" id="search-{{ table_name }}" value="{{ request.query_params.get('q', '') }}" placeholder="{{ _('Qatorlarda qidirish...') }}">
+        <span id="count-{{ table_name }}" class="row-count"></span>
+    </div>
+    <div class="table-wrapper">
+    <table class="table table-sm" id="table-{{ table_name }}" data-server="1" data-total="{{ pg.total }}" data-page="{{ pg.page }}" data-per="{{ pg.per }}">
+        <thead>
+            <tr>
+                {% for col in columns %}
+                <th>{{ col }}</th>
+                {% endfor %}
+                <th>{{ _("Amallar") }}</th>
+            </tr>
+        </thead>
+        <tbody>
+            {% for r in row_data %}
+            <tr>
+                {% for v in r.cells %}
+                <td>{% if v is none %}<span class="db-null">NULL</span>{% else %}{{ v }}{% endif %}</td>
+                {% endfor %}
+                <td class="actions-cell">
+                    {% if r.pk is not none %}
+                    <a href="/admin/database/table/{{ table_name }}/row/{{ r.pk }}/edit" class="btn btn-sm btn-warning" title="{{ _('Tahrirlash') }}">{{ icon('edit') }}</a>
+                    <button class="btn btn-sm btn-danger" title="{{ _("O'chirish") }}" onclick="dbDeleteRow('{{ table_name }}', {{ r.pk }})">{{ icon('trash') }}</button>
+                    {% endif %}
+                </td>
+            </tr>
+            {% endfor %}
+            {% if not row_data %}
+            <tr><td colspan="{{ columns|length + 1 }}" class="empty-text">{{ _("Hech narsa topilmadi") if request.query_params.get('q') else _("Hech qator yo'q") }}</td></tr>
+            {% endif %}
+        </tbody>
+    </table>
+    </div>
+</div>
+
+<script>
+initDataTable('{{ table_name }}', 25);
+function dbDeleteRow(table, id) {
+    if (!confirm(t("Ushbu qatorni o'chirishni tasdiqlaysizmi?\nDiqqat: bog'liq ma'lumotlar ham o'chirilishi mumkin."))) return;
+    const form = document.createElement('form');
+    form.method = 'POST';
+    form.action = `/admin/database/table/${table}/row/${id}/delete`;
+    document.body.appendChild(form);
+    form.submit();
+}
+</script>
+{% endblock %}

@@ -1,0 +1,47 @@
+{% extends "base.html" %}
+{% block title %}{{ table_name }} {{ _("Struktura") }} - {{ _("Ma'lumotlar bazasi") }}{% endblock %}
+{% block footer %}{% endblock %}
+{% block content %}
+<div class="page-header">
+    <h1 class="page-title">{{ table_name }} <span class="db-count">{{ _("— Struktura") }}</span></h1>
+    <div class="header-actions">
+        <a href="/admin/database" class="btn btn-secondary">{{ icon('arrow-left') }}{{ _("Jadvallar") }}</a>
+        <a href="/admin/database/table/{{ table_name }}" class="btn btn-primary">{{ icon('eye') }}{{ _("Qatorlarni ko'rish") }}</a>
+    </div>
+</div>
+
+<div class="card">
+    <h2>{{ _("Ustunlar ({0} ta)", columns|length) }}</h2>
+    <p class="db-hint">{{ _("Jami qatorlar:") }} <strong>{{ row_count }}</strong></p>
+    <div class="table-wrapper">
+    <table class="table table-sm">
+        <thead>
+            <tr>
+                <th>#</th>
+                <th>{{ _("Nom") }}</th>
+                <th>{{ _("Turi") }}</th>
+                <th>NULL</th>
+                <th>Default</th>
+                <th>{{ _("Kalit") }}</th>
+            </tr>
+        </thead>
+        <tbody>
+            {% for c in columns %}
+            <tr>
+                <td>{{ loop.index }}</td>
+                <td><strong>{{ c.name }}</strong></td>
+                <td><code class="db-type">{{ c.type }}</code></td>
+                <td>{% if c.nullable %}{{ _("Ha") }}{% else %}{{ _("Yo'q") }}{% endif %}</td>
+                <td>{{ c.default or '—' }}</td>
+                <td>
+                    {% if c.pk %}<span class="badge badge-admin">PK</span>{% endif %}
+                    {% if c.fk %}<span class="badge badge-user">FK → {{ c.fk }}</span>{% endif %}
+                    {% if not c.pk and not c.fk %}<span class="empty-text">—</span>{% endif %}
+                </td>
+            </tr>
+            {% endfor %}
+        </tbody>
+    </table>
+    </div>
+</div>
+{% endblock %}

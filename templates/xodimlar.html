@@ -1,0 +1,176 @@
+{% extends "base.html" %}
+{% block title %}{{ _("Xodimlar") }} - {{ _("IT Qurilmalar Taqsimot Tizimi") }}{% endblock %}
+{% block footer %}{% endblock %}
+{% block content %}
+<div class="page-header">
+    <h1 class="page-title">{{ _("Xodimlar ro'yxati") }}</h1>
+    {% if perms.xodimlar.add %}
+    <button class="btn btn-primary" onclick="openAddModal()">{{ icon('plus') }}{{ _("Yangi xodim qo'shish") }}</button>
+    {% endif %}
+</div>
+
+{% if msg %}
+<div class="alert {{ 'alert-success' if not request.query_params.get('kind') == 'error' else 'alert-error' }}">{{ _(msg) }}</div>
+{% endif %}
+
+<!-- Qo'shish modali -->
+<div id="add-modal" class="modal hidden">
+    <div class="modal-content card">
+        <h2>{{ _("Yangi xodim qo'shish") }}</h2>
+        <form method="post" action="/xodimlar/create" class="form-grid">
+            <div class="form-group">
+                <label>{{ _("Tabel raqami *") }}</label>
+                <input type="text" name="tabel_raqami" required maxlength="4" placeholder="{{ _('Masalan: 1234') }}">
+            </div>
+            <div class="form-group">
+                <label>{{ _("Ism familiyasi *") }}</label>
+                <input type="text" name="ism_familiyasi" required placeholder="{{ _('Masalan: Karimov Aziz') }}">
+            </div>
+            <div class="form-group">
+                <label>{{ _("Telefon raqam") }}</label>
+                <input type="text" name="telefon" maxlength="30" placeholder="{{ _('Masalan: +998 90 123 45 67') }}">
+            </div>
+            <div class="form-group">
+                <label>{{ _("Bo'lim kodi *") }}</label>
+                <input type="text" name="bo_lim_kodi" required placeholder="{{ _('Masalan: IT01') }}">
+            </div>
+            <div class="form-group">
+                <label>{{ _("Bo'lim nomi *") }}</label>
+                <input type="text" name="bo_lim_nomi" required placeholder="{{ _("Masalan: IT bo'limi") }}">
+            </div>
+            <div class="form-actions">
+                <button type="submit" class="btn btn-primary">{{ _("Saqlash") }}</button>
+                <button type="button" class="btn btn-secondary" onclick="closeAddModal()">{{ _("Bekor qilish") }}</button>
+            </div>
+        </form>
+    </div>
+</div>
+
+<div class="card">
+    <table class="table table-data" id="table-xodimlar" data-server="1" data-total="{{ pg.total }}" data-page="{{ pg.page }}" data-per="{{ pg.per }}">
+        <thead>
+            <tr>
+                <th><span class="col-name">{{ _("Tabel raqami") }}</span><input type="text" class="col-filter" placeholder="{{ _('Filtr') }}" autocomplete="off"></th>
+                <th><span class="col-name">{{ _("Ism familiyasi") }}</span><input type="text" class="col-filter" placeholder="{{ _('Filtr') }}" autocomplete="off"></th>
+                <th><span class="col-name">{{ _("Telefon raqam") }}</span><input type="text" class="col-filter" placeholder="{{ _('Filtr') }}" autocomplete="off"></th>
+                <th><span class="col-name">{{ _("Bo'lim kodi") }}</span><input type="text" class="col-filter" placeholder="{{ _('Filtr') }}" autocomplete="off"></th>
+                <th><span class="col-name">{{ _("Bo'lim nomi") }}</span><input type="text" class="col-filter" placeholder="{{ _('Filtr') }}" autocomplete="off"></th>
+                <th><span class="col-name">{{ _("Vaqt") }}</span><input type="text" class="col-filter" placeholder="{{ _('Filtr') }}" autocomplete="off"></th>
+                <th><span class="col-name">{{ _("Foydalanuvchi") }}</span><input type="text" class="col-filter" placeholder="{{ _('Filtr') }}" autocomplete="off"></th>
+                <th>{{ _("Amallar") }}</th>
+            </tr>
+        </thead>
+        <tbody>
+            {% for x in xodimlar %}
+            <tr>
+                <td>{{ x.tabel_raqami }}</td>
+                <td>{{ x.ism_familiyasi }}</td>
+                <td>{{ x.telefon or '—' }}</td>
+                <td>{{ x.bo_lim_kodi }}</td>
+                <td>{{ x.bo_lim_nomi }}</td>
+                <td>{{ (x.updated_at or x.created_at)|vaqt }}</td>
+                <td>{{ x | operator }}</td>
+                <td class="actions-cell">
+                    {% if perms.xodimlar.edit %}
+                    <button class="btn btn-sm btn-warning" title="{{ _('Tahrirlash') }}" aria-label="{{ _('Tahrirlash') }}"
+                            data-id="{{ x.id }}"
+                            data-tabel="{{ x.tabel_raqami }}"
+                            data-ism="{{ x.ism_familiyasi }}"
+                            data-telefon="{{ x.telefon or '' }}"
+                            data-kod="{{ x.bo_lim_kodi }}"
+                            data-nom="{{ x.bo_lim_nomi }}"
+                            onclick="editXodim(this)">{{ icon('edit') }}</button>
+                    {% endif %}
+                    {% if perms.xodimlar.delete %}
+                    <button class="btn btn-sm btn-danger" title="{{ _("O'chirish") }}" aria-label="{{ _("O'chirish") }}"
+                            data-id="{{ x.id }}"
+                            data-ism="{{ x.ism_familiyasi }}"
+                            onclick="deleteXodim(this)">{{ icon('trash') }}</button>
+                    {% endif %}
+                    {% if not perms.xodimlar.edit and not perms.xodimlar.delete %}—{% endif %}
+                </td>
+            </tr>
+            {% else %}
+            <tr><td colspan="8" class="empty-text">{{ _("Hech narsa topilmadi") if pg.filters else _("Hozircha xodimlar yo'q") }}</td></tr>
+            {% endfor %}
+        </tbody>
+    </table>
+</div>
+
+<!-- Tahrirlash modali -->
+<div id="edit-modal" class="modal hidden">
+    <div class="modal-content card">
+        <h2>{{ _("Xodimni tahrirlash") }}</h2>
+        <form method="post" action="" id="edit-form" class="form-grid">
+            <input type="hidden" name="xodim_id" id="edit_xodim_id">
+            <div class="form-group">
+                <label>{{ _("Tabel raqami *") }}</label>
+                <input type="text" name="tabel_raqami" id="edit_tabel_raqami" required maxlength="4">
+            </div>
+            <div class="form-group">
+                <label>{{ _("Ism familiyasi *") }}</label>
+                <input type="text" name="ism_familiyasi" id="edit_ism_familiyasi" required>
+            </div>
+            <div class="form-group">
+                <label>{{ _("Telefon raqam") }}</label>
+                <input type="text" name="telefon" id="edit_telefon" maxlength="30">
+            </div>
+            <div class="form-group">
+                <label>{{ _("Bo'lim kodi *") }}</label>
+                <input type="text" name="bo_lim_kodi" id="edit_bo_lim_kodi" required>
+            </div>
+            <div class="form-group">
+                <label>{{ _("Bo'lim nomi *") }}</label>
+                <input type="text" name="bo_lim_nomi" id="edit_bo_lim_nomi" required>
+            </div>
+            <div class="form-actions">
+                <button type="submit" class="btn btn-primary">{{ _("Yangilash") }}</button>
+                <button type="button" class="btn btn-secondary" onclick="closeModal()">{{ _("Bekor qilish") }}</button>
+            </div>
+        </form>
+    </div>
+</div>
+
+<script>
+initDataTable('xodimlar', 10);
+function openAddModal() {
+    document.getElementById('add-modal').classList.remove('hidden');
+}
+function closeAddModal() {
+    document.getElementById('add-modal').classList.add('hidden');
+}
+function editXodim(btn) {
+    const id = btn.dataset.id;
+    document.getElementById('edit-form').action = `/xodimlar/${id}/update`;
+    document.getElementById('edit_xodim_id').value = id;
+    document.getElementById('edit_tabel_raqami').value = btn.dataset.tabel;
+    document.getElementById('edit_ism_familiyasi').value = btn.dataset.ism;
+    document.getElementById('edit_telefon').value = btn.dataset.telefon || '';
+    document.getElementById('edit_bo_lim_kodi').value = btn.dataset.kod;
+    document.getElementById('edit_bo_lim_nomi').value = btn.dataset.nom;
+    document.getElementById('edit-modal').classList.remove('hidden');
+}
+function closeModal() {
+    document.getElementById('edit-modal').classList.add('hidden');
+}
+// Modal ortiga (overlay) bosilsa yopish
+document.querySelectorAll('.modal').forEach(m => {
+    m.addEventListener('click', e => { if (e.target === m) m.classList.add('hidden'); });
+});
+// Esc tugmasi bilan yopish
+document.addEventListener('keydown', e => {
+    if (e.key === 'Escape') document.querySelectorAll('.modal').forEach(m => m.classList.add('hidden'));
+});
+function deleteXodim(btn) {
+    const id = btn.dataset.id;
+    const ism = btn.dataset.ism;
+    if (confirm(t("\"{0}\" xodimini o'chirmoqchimisiz?", ism))) {
+        const form = document.createElement('form');
+        form.method = 'POST';
+        form.action = `/xodimlar/${id}/delete`;
+        document.body.appendChild(form);
+        form.submit();
+    }
+}
+</script>
+{% endblock %}

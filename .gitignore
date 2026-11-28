@@ -1,0 +1,39 @@
+# Python
+__pycache__/
+*.py[cod]
+*.egg-info/
+.venv/
+venv/
+env/
+
+# Loglar
+*.log
+
+# Session secret (maxfiy — commit qilinmasligi kerak)
+.it_hisobot_secret
+
+# Ma'lumotlar bazasi — haqiqiy xodim/qurilma ma'lumotlari (maxfiy, commit qilinmaydi).
+# Yangi o'rnatishda baza birinchi ishga tushirishda avtomatik yaratiladi.
+*.db
+*.db.bak
+*.db-journal
+*.sqlite
+*.sqlite3
+
+# Server jarayoni (start_server.py / stop_server.py)
+*.pid
+
+# Vaqtinchalik test chiqishlari / dasturlar
+_*.txt
+_t*.txt
+_tarix_out.txt
+_audit_*.py
+_test_*.py
+_chk.py
+_scrypt_chk.py
+
+# IDE / OS
+.vscode/
+.idea/
+Thumbs.db
+.DS_Store

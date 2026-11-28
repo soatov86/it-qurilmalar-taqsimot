@@ -1,0 +1,1598 @@
+from contextlib import asynccontextmanager
+from datetime import date, datetime, time
+
+from fastapi import Depends, FastAPI, Form, HTTPException, Request
+from fastapi.responses import HTMLResponse, JSONResponse, RedirectResponse
+from fastapi.staticfiles import StaticFiles
+from fastapi.templating import Jinja2Templates
+from markupsafe import Markup
+from sqlalchemy import MetaData, Boolean, Date, DateTime, Float, Integer, delete, func, inspect, select, text, update
+from sqlalchemy import and_
+from sqlalchemy.orm import Session, aliased, contains_eager, joinedload
+import json
+import os
+import re
+
+from . import crud, models, schemas
+from .auth import (
+    clear_session,
+    create_session,
+    get_current_user_id,
+    hash_password,
+    login_rate_limited,
+    needs_rehash,
+    record_failed_login,
+    reset_failed_logins,
+    require_login,
+    verify_password,
+)
+from .database import Base, engine, get_db, SessionLocal
+from .i18n import LANG_COOKIE, LANGS, get_lang, js_dict, make_translator, normalize_lang
+from .xlsx_fast import build_xlsx
+from .listing import Page, any_column_filter, datetime_filter, like_pattern, paginate, status_filter, text_filter
+
+# ---------- Ilova tayyorlash ----------
+Base.metadata.create_all(bind=engine)
+
+
+def migrate_db():
+    """Eski bazaga moslashuv: users.role, users.created_at, qurilmalar.status."""
+    from sqlalchemy import inspect, text
+
+    insp = inspect(engine)
+    if "users" in insp.get_table_names():
+        cols = [c["name"] for c in insp.get_columns("users")]
+        with engine.begin() as conn:
+            if "role" not in cols:
+                conn.execute(text("ALTER TABLE users ADD COLUMN role VARCHAR DEFAULT 'user' NOT NULL"))
+                conn.execute(text("UPDATE users SET role = 'admin' WHERE login = 'admin'"))
+            if "created_at" not in cols:
+                conn.execute(text("ALTER TABLE users ADD COLUMN created_at DATETIME"))
+            # Foydalanuvchi qo'shimcha ma'lumotlari: tabel raqami, telefon, izoh
+            if "tabel_raqami" not in cols:
+                conn.execute(text("ALTER TABLE users ADD COLUMN tabel_raqami VARCHAR(20)"))
+            if "telefon" not in cols:
+                conn.execute(text("ALTER TABLE users ADD COLUMN telefon VARCHAR(30)"))
+            if "izoh" not in cols:
+                conn.execute(text("ALTER TABLE users ADD COLUMN izoh TEXT"))
+    if "qurilmalar" in insp.get_table_names():
+        qcols = [c["name"] for c in insp.get_columns("qurilmalar")]
+        if "status" not in qcols:
+            with engine.begin() as conn:
+                conn.execute(
+                    text("ALTER TABLE qurilmalar ADD COLUMN status VARCHAR DEFAULT 'qaytarilgan' NOT NULL")
+                )
+                # Faol taqsimoti bo'lgan qurilmalarni 'berilgan' qilish
+                conn.execute(
+                    text(
+                        "UPDATE qurilmalar SET status = 'berilgan' WHERE id IN "
+                        "(SELECT qurilma_id FROM taqsimotlar WHERE qaytarilgan_vaqti IS NULL)"
+                    )
+                )
+        if "berilgan_sana" not in qcols:
+            with engine.begin() as conn:
+                conn.execute(text("ALTER TABLE qurilmalar ADD COLUMN berilgan_sana DATE"))
+        if "created_at" not in qcols:
+            with engine.begin() as conn:
+                conn.execute(text("ALTER TABLE qurilmalar ADD COLUMN created_at DATETIME"))
+        if "updated_at" not in qcols:
+            with engine.begin() as conn:
+                conn.execute(text("ALTER TABLE qurilmalar ADD COLUMN updated_at DATETIME"))
+        # seria_raqami: unique index (eski bazalar uchun) — faqat dublikat bo'lmasa
+        with engine.begin() as conn:
+            dup = conn.execute(
+                text("SELECT COUNT(*) FROM (SELECT 1 FROM qurilmalar GROUP BY seria_raqami HAVING COUNT(*) > 1)")
+            ).scalar()
+            if not dup:
+                conn.execute(
+                    text("CREATE UNIQUE INDEX IF NOT EXISTS ix_qurilmalar_seria_raqami ON qurilmalar(seria_raqami)")
+                )
+    if "xodimlar" in insp.get_table_names():
+        xcols = [c["name"] for c in insp.get_columns("xodimlar")]
+        with engine.begin() as conn:
+            if "telefon" not in xcols:
+                conn.execute(text("ALTER TABLE xodimlar ADD COLUMN telefon VARCHAR(30)"))
+            if "created_at" not in xcols:
+                conn.execute(text("ALTER TABLE xodimlar ADD COLUMN created_at DATETIME"))
+            if "updated_at" not in xcols:
+                conn.execute(text("ALTER TABLE xodimlar ADD COLUMN updated_at DATETIME"))
+        # tabel_raqami: 4 belgidan oshadiganlarni oxirgi 4 belgiga qisqartirish
+        with engine.begin() as conn:
+            long_rows = conn.execute(
+                text("SELECT id, tabel_raqami FROM xodimlar WHERE LENGTH(tabel_raqami) > 4")
+            ).fetchall()
+            for xid, tbl in long_rows:
+                new_tbl = tbl[-4:]
+                conflict = conn.execute(
+                    text("SELECT 1 FROM xodimlar WHERE tabel_raqami = :t AND id != :id LIMIT 1"),
+                    {"t": new_tbl, "id": xid},
+                ).fetchone()
+                if not conflict:
+                    conn.execute(
+                        text("UPDATE xodimlar SET tabel_raqami = :t WHERE id = :id"),
+                        {"t": new_tbl, "id": xid},
+                    )
+    if "taqsimotlar" in insp.get_table_names():
+        # Eski schema: bergan_vaqti/qaytarilgan_vaqti -> vaqt (+ vaqtinchalik faol)
+        tcols = [c["name"] for c in insp.get_columns("taqsimotlar")]
+        if "vaqt" not in tcols:
+            with engine.begin() as conn:
+                conn.execute(text("ALTER TABLE taqsimotlar ADD COLUMN vaqt DATETIME"))
+                conn.execute(text("ALTER TABLE taqsimotlar ADD COLUMN faol BOOLEAN DEFAULT 1 NOT NULL"))
+                # vaqt: qaytarilgan bo'lsa qaytarilgan vaqti, aks holda bergan vaqti
+                conn.execute(text("UPDATE taqsimotlar SET vaqt = COALESCE(qaytarilgan_vaqti, bergan_vaqti)"))
+                # faol: qaytarilmagan bo'lsa 1 (berilgan), qaytarilgan bo'lsa 0
+                conn.execute(text("UPDATE taqsimotlar SET faol = CASE WHEN qaytarilgan_vaqti IS NULL THEN 1 ELSE 0 END"))
+                # Eski alohida vaqt ustunlarini olib tashlash
+                conn.execute(text("ALTER TABLE taqsimotlar DROP COLUMN bergan_vaqti"))
+                conn.execute(text("ALTER TABLE taqsimotlar DROP COLUMN qaytarilgan_vaqti"))
+        # faol ustuni endi kerak emas: faollik qurilma.status va eng so'nggi yozuv asosida aniqlanadi
+        tcols2 = [c["name"] for c in inspect(engine).get_columns("taqsimotlar")]
+        if "faol" in tcols2:
+            with engine.begin() as conn:
+                conn.execute(text("ALTER TABLE taqsimotlar DROP COLUMN faol"))
+    # Audit: qaysi foydalanuvchi amalni bajargan (created_by / updated_by)
+    for table in ("xodimlar", "qurilmalar", "users", "taqsimotlar"):
+        if table in insp.get_table_names():
+            tcols = [c["name"] for c in insp.get_columns(table)]
+            with engine.begin() as conn:
+                if "created_by" not in tcols:
+                    conn.execute(text(f"ALTER TABLE {table} ADD COLUMN created_by INTEGER"))
+                if "updated_by" not in tcols:
+                    conn.execute(text(f"ALTER TABLE {table} ADD COLUMN updated_by INTEGER"))
+    # Tezlik uchun indekslar (katta hajmdagi bazada so'rovlar to'liq jadvalni ko'rib chiqmasligi uchun)
+    with engine.begin() as conn:
+        tables = set(insp.get_table_names())
+        if "taqsimotlar" in tables:
+            conn.execute(text("CREATE INDEX IF NOT EXISTS ix_taqsimotlar_qurilma_vaqt ON taqsimotlar(qurilma_id, vaqt, id)"))
+            conn.execute(text("CREATE INDEX IF NOT EXISTS ix_taqsimotlar_xodim ON taqsimotlar(xodim_id)"))
+            conn.execute(text("CREATE INDEX IF NOT EXISTS ix_taqsimotlar_vaqt ON taqsimotlar(vaqt, id)"))
+        if "qurilmalar" in tables:
+            conn.execute(text("CREATE INDEX IF NOT EXISTS ix_qurilmalar_status ON qurilmalar(status)"))
+    # Taqsimot (Qurilmalar statusi) endi faqat ko'rish (read-only): eski add/edit/delete huquqlarini tozalash
+    if "permissions" in insp.get_table_names():
+        with engine.begin() as conn:
+            conn.execute(
+                text("UPDATE permissions SET can_add = 0, can_edit = 0, can_delete = 0 WHERE page = 'taqsimot'")
+            )
+
+
+migrate_db()
+
+
+def init_admin():
+    """Birinchi ishga tushirishda admin yaratadi.
+
+    Parol ADMIN_PASSWORD muhit o'zgaruvchisidan olinadi; berilmagan bo'lsa — "admin"
+    (bu holda logga ogohlantirish yoziladi: kirgach parolni albatta almashtiring).
+    """
+    db = next(get_db())
+    try:
+        if db.query(models.User).count() == 0:
+            password = os.environ.get("ADMIN_PASSWORD") or "admin"
+            if password == "admin":
+                print("OGOHLANTIRISH: standart admin/admin yaratildi — kirgach parolni almashtiring "
+                      "(yoki birinchi ishga tushirishda ADMIN_PASSWORD muhit o'zgaruvchisini bering).")
+            admin = models.User(
+                login="admin",
+                password_hash=hash_password(password),
+                full_name="Administrator",
+                role="admin",
+            )
+            db.add(admin)
+            db.commit()
+        # admin login doimiy admin rolga ega bo'lishi kerak
+        a = db.query(models.User).filter(models.User.login == "admin").first()
+        if a and a.role != "admin":
+            a.role = "admin"
+            db.commit()
+    finally:
+        db.close()
+
+
+@asynccontextmanager
+async def lifespan(app: FastAPI):
+    init_admin()
+    yield
+
+
+app = FastAPI(title="IT Qurilmalar Taqsimot Tizimi", lifespan=lifespan)
+app.mount("/static", StaticFiles(directory=os.path.join(os.path.dirname(__file__), "..", "static")), name="static")
+templates = Jinja2Templates(directory=os.path.join(os.path.dirname(__file__), "..", "templates"))
+
+# Template'ga qo'shimcha filterlar
+templates.env.filters["sana"] = lambda d: d.strftime("%d.%m.%Y") if d else "—"
+templates.env.filters["vaqt"] = lambda d: d.strftime("%d.%m.%Y %H:%M:%S") if d else "—"
+templates.env.filters["sana_iso"] = lambda d: d.isoformat() if d else ""
+templates.env.filters["datetime_local"] = lambda d: d.strftime("%Y-%m-%dT%H:%M:%S") if d else ""
+
+
+def _operator_label(record):
+    """So'nggi amalni bajargan foydalanuvchi (updated_by, yo'q bo'lsa created_by)."""
+    user = None
+    if getattr(record, "updated_by", None) is not None:
+        user = record.updated_by_user
+    elif getattr(record, "created_by", None) is not None:
+        user = record.created_by_user
+    return user.login if user else "—"
+
+
+templates.env.filters["operator"] = _operator_label
+
+
+def _icon(name: str, cls: str = "") -> Markup:
+    """SVG ikon (base.html dagi sprite'dan): {{ icon('edit') }}."""
+    extra = f" {cls}" if cls else ""
+    return Markup(f'<svg class="i{extra}" aria-hidden="true"><use href="#i-{name}"/></svg>')
+
+
+templates.env.globals["icon"] = _icon
+
+
+# ---------- Yordamchi funksiyalar ----------
+def redirect(path: str, status_code: int = 302) -> RedirectResponse:
+    """302 redirect: brauzer redirect'dan keyin metodni GET'ga o'zgartiradi."""
+    return RedirectResponse(path, status_code=status_code)
+
+
+def error_redirect(base: str, exc: Exception) -> RedirectResponse:
+    """Xato xabarini toza (detail) olib, URL-encoding qilib redirect qaytaradi.
+
+    HTTPException uchun `detail` (status kod prefiksisiz), boshqalar uchun `str()`.
+    Xabar matnidagi maxsus belgilar (&, #, probol) URL'ga buzmaslik uchun kodlanadi.
+    """
+    from urllib.parse import quote
+
+    from pydantic import ValidationError
+
+    if isinstance(exc, ValidationError):
+        # Pydantic xatosi: birinchi xatoni "maydon: sabab" ko'rinishida qisqa chiqarish
+        err = exc.errors()[0]
+        field = ".".join(str(p) for p in err.get("loc", ()))
+        msg = f"Noto'g'ri qiymat ({field}): {err.get('msg', '')}"
+    else:
+        msg = exc.detail if hasattr(exc, "detail") else str(exc)
+    return redirect(f"{base}?msg={quote(str(msg), safe='')}&kind=error")
+
+
+@app.exception_handler(HTTPException)
+async def http_exception_handler(request: Request, exc: HTTPException):
+    """401 (login qilinmagan) -> /login, 403 (ruhsat yo'q) -> rad sahifasi."""
+    if exc.status_code == 401:
+        return RedirectResponse("/login", status_code=302)
+    if exc.status_code == 403:
+        return templates.TemplateResponse(request, "access_denied.html", context(request), status_code=403)
+    return JSONResponse(status_code=exc.status_code, content={"detail": exc.detail})
+
+
+def require_perm(request: Request, db: Session, page: str, action: str) -> models.User:
+    """Sahifa/amal uchun ruxsat tekshiradi. Yo'q bo'lsa 403."""
+    user_id = get_current_user_id(request)
+    if user_id is None:
+        raise HTTPException(status_code=401, detail="Avval tizimga kiring")
+    user = crud.get_user_by_id(db, user_id)
+    if not user or not crud.user_has_perm(db, user, page, action):
+        raise HTTPException(status_code=403, detail="Ruxsat yo'q")
+    return user
+
+
+def first_allowed_page(db: Session, user: models.User) -> str:
+    """Foydalanuvchi ko'ra olgan birinchi sahifa (login keyingi yo'nalish)."""
+    for page in models.PERM_PAGES:
+        if "view" in models.PAGE_ACTIONS.get(page, []) and crud.user_has_perm(db, user, page, "view"):
+            return models.PAGE_PATHS[page]
+    return "/dashboard"
+
+
+def require_admin(request: Request, db: Session) -> models.User:
+    """Admin panel uchun: faqat admin rol."""
+    user_id = get_current_user_id(request)
+    if user_id is None:
+        raise HTTPException(status_code=401, detail="Avval tizimga kiring")
+    user = crud.get_user_by_id(db, user_id)
+    if not user or user.role != "admin":
+        raise HTTPException(status_code=403, detail="Faqat admin kirishi mumkin")
+    return user
+
+
+def context(request: Request, **kwargs):
+    user_id = get_current_user_id(request)
+    db = SessionLocal()
+    try:
+        user = crud.get_user_by_id(db, user_id) if user_id else None
+        perms = crud.get_permissions_map(db, user.id) if user else {}
+        if user and user.role == "admin":
+            perms = {
+                page: {action: True for action in models.PERM_ACTIONS}
+                for page in models.PERM_PAGES
+            }
+    finally:
+        db.close()
+    lang = get_lang(request)
+    ctx = {
+        "request": request,
+        "user": user,
+        "perms": perms,
+        # Ko'p tillilik
+        "lang": lang,
+        "langs": LANGS,
+        "_": make_translator(lang),
+        "i18n_js": js_dict(lang),
+        "device_types": models.DEVICE_TYPES,
+        "today": date.today().isoformat(),
+        "now": datetime.now().strftime("%Y-%m-%dT%H:%M:%S"),
+    }
+    ctx.update(kwargs)
+    return ctx
+
+
+def flash(request: Request, message: str = "", kind: str = "success"):
+    """Oddiy flash xabar (session cookie orqali emas, query param bilan)."""
+    if message:
+        from urllib.parse import urlencode
+
+        base = str(request.url.path)
+        query = request.query_string.decode()
+        params = dict(p.split("=", 1) for p in query.split("&") if "=" in p) if query else {}
+        params["msg"] = message
+        params["msg_kind"] = kind
+        return f"{base}?{urlencode(params)}"
+    return str(request.url.path)
+
+
+
+# ---------- Til tanlash ----------
+@app.get("/lang/{code}")
+def set_language(code: str, next: str = "/"):
+    """Interfeys tilini o'zgartiradi (cookie) va oldingi sahifaga qaytaradi."""
+    # Faqat ichki yo'l (ochiq redirect'dan himoya)
+    if not next.startswith("/") or next.startswith("//"):
+        next = "/"
+    resp = RedirectResponse(next, status_code=302)
+    resp.set_cookie(LANG_COOKIE, normalize_lang(code), max_age=365 * 24 * 3600, samesite="lax")
+    return resp
+
+
+# ---------- Auth route'lar ----------
+@app.get("/", response_class=HTMLResponse)
+def home(request: Request, db: Session = Depends(get_db)):
+    user_id = get_current_user_id(request)
+    if not user_id:
+        return redirect("/login", status_code=302)
+    user = crud.get_user_by_id(db, user_id)
+    return redirect(first_allowed_page(db, user), status_code=302)
+
+
+@app.get("/login", response_class=HTMLResponse)
+def login_page(request: Request, error: str = None, db: Session = Depends(get_db)):
+    user_id = get_current_user_id(request)
+    if user_id:
+        user = crud.get_user_by_id(db, user_id)
+        return redirect(first_allowed_page(db, user), status_code=302)
+    return templates.TemplateResponse(request, "login.html", context(request, error=error))
+
+
+@app.post("/login")
+def login_submit(
+    request: Request,
+    login: str = Form(...),
+    password: str = Form(...),
+    db: Session = Depends(get_db),
+):
+    ip = request.client.host if request.client else "unknown"
+    # Rate limit: oyna ichida juda ko'p muvaffaqiyatsiz urinish bo'lsa,
+    # loginni vaqtincha bloklaymiz (brute-force himoyasi).
+    if login_rate_limited(ip):
+        return templates.TemplateResponse(
+            request, "login.html",
+            context(request, error="Urinishlar juda ko'p. Iltimos, 15 daqiqadan so'ng qayta urinib ko'ring."),
+            status_code=429,
+        )
+    user = crud.get_user_by_login(db, login)
+    if not user or not verify_password(password, user.password_hash):
+        record_failed_login(ip)
+        return templates.TemplateResponse(
+            request, "login.html", context(request, error="Login yoki parol noto'g'ri"), status_code=401
+        )
+    # Parol eski formatda (SHA-256) bo'lsa, yangi KDF (scrypt) bilan shaffof qayta hash qilish
+    if needs_rehash(user.password_hash):
+        user.password_hash = hash_password(password)
+        db.commit()
+    reset_failed_logins(ip)
+    request.response = RedirectResponse(first_allowed_page(db, user), status_code=302)
+    create_session(request, user.id)
+    return request.response
+
+
+@app.post("/logout")
+def logout(request: Request):
+    request.response = RedirectResponse("/login", status_code=302)
+    clear_session(request)
+    return request.response
+
+
+# ---------- Dashboard ----------
+@app.get("/dashboard", response_class=HTMLResponse)
+def dashboard(request: Request, db: Session = Depends(get_db)):
+    require_perm(request, db, "dashboard", "view")
+    stat = crud.get_statistika(db)
+    return templates.TemplateResponse(request, "dashboard.html", context(request, stat=stat))
+
+
+
+# ---------- Xodimlar ----------
+@app.get("/xodimlar", response_class=HTMLResponse)
+def xodimlar_page(request: Request, db: Session = Depends(get_db)):
+    require_perm(request, db, "xodimlar", "view")
+    X = models.Xodim
+    u_upd, u_cr = aliased(models.User), aliased(models.User)
+    query = (
+        db.query(X)
+        .outerjoin(u_upd, X.updated_by == u_upd.id)
+        .outerjoin(u_cr, X.created_by == u_cr.id)
+        .order_by(X.ism_familiyasi, X.id)
+    )
+    # Ustunlar tartibi shablondagi bilan bir xil: tabel, ism, telefon, kod, nom, vaqt, foydalanuvchi
+    pg = paginate(request, query, [
+        text_filter(X.tabel_raqami),
+        text_filter(X.ism_familiyasi),
+        text_filter(X.telefon),
+        text_filter(X.bo_lim_kodi),
+        text_filter(X.bo_lim_nomi),
+        datetime_filter(func.coalesce(X.updated_at, X.created_at)),
+        text_filter(func.coalesce(u_upd.login, u_cr.login)),
+    ])
+    return templates.TemplateResponse(
+        request, "xodimlar.html", context(request, xodimlar=pg.items, pg=pg, msg=request.query_params.get("msg"))
+    )
+
+
+@app.post("/xodimlar/create")
+def xodim_create(
+    request: Request,
+    tabel_raqami: str = Form(...),
+    ism_familiyasi: str = Form(...),
+    telefon: str = Form(""),
+    bo_lim_kodi: str = Form(...),
+    bo_lim_nomi: str = Form(...),
+    db: Session = Depends(get_db),
+):
+    user = require_perm(request, db, "xodimlar", "add")
+    try:
+        data = schemas.XodimCreate(
+            tabel_raqami=tabel_raqami.strip(),
+            ism_familiyasi=ism_familiyasi.strip(),
+            telefon=telefon.strip() or None,
+            bo_lim_kodi=bo_lim_kodi.strip(),
+            bo_lim_nomi=bo_lim_nomi.strip(),
+        )
+        crud.create_xodim(db, data, user.id)
+    except Exception as e:
+        return error_redirect("/xodimlar", e)
+    return redirect("/xodimlar?msg=Xodim qo'shildi")
+
+
+@app.post("/xodimlar/{xodim_id}/update")
+def xodim_update(
+    request: Request,
+    xodim_id: int,
+    tabel_raqami: str = Form(...),
+    ism_familiyasi: str = Form(...),
+    telefon: str = Form(""),
+    bo_lim_kodi: str = Form(...),
+    bo_lim_nomi: str = Form(...),
+    db: Session = Depends(get_db),
+):
+    user = require_perm(request, db, "xodimlar", "edit")
+    xodim = crud.get_xodim(db, xodim_id)
+    if not xodim:
+        return redirect("/xodimlar?msg=Xodim topilmadi&kind=error")
+    try:
+        data = schemas.XodimUpdate(
+            tabel_raqami=tabel_raqami.strip(),
+            ism_familiyasi=ism_familiyasi.strip(),
+            telefon=telefon.strip() or None,
+            bo_lim_kodi=bo_lim_kodi.strip(),
+            bo_lim_nomi=bo_lim_nomi.strip(),
+        )
+        crud.update_xodim(db, xodim, data, user.id)
+    except Exception as e:
+        return error_redirect("/xodimlar", e)
+    return redirect("/xodimlar?msg=Xodim yangilandi")
+
+
+@app.post("/xodimlar/{xodim_id}/delete")
+def xodim_delete(request: Request, xodim_id: int, db: Session = Depends(get_db)):
+    require_perm(request, db, "xodimlar", "delete")
+    xodim = crud.get_xodim(db, xodim_id)
+    if not xodim:
+        return redirect("/xodimlar?msg=Xodim topilmadi&kind=error")
+    try:
+        crud.delete_xodim(db, xodim)
+    except Exception as e:
+        return error_redirect("/xodimlar", e)
+    return redirect("/xodimlar?msg=Xodim o'chirildi")
+
+
+
+# ---------- Qurilmalar ----------
+@app.get("/qurilmalar", response_class=HTMLResponse)
+def qurilmalar_page(request: Request, db: Session = Depends(get_db)):
+    require_perm(request, db, "qurilmalar", "view")
+    Q = models.Qurilma
+    _ = make_translator(get_lang(request))
+    u_upd, u_cr = aliased(models.User), aliased(models.User)
+    vaqt = func.coalesce(Q.updated_at, Q.created_at)
+    query = (
+        db.query(Q)
+        .outerjoin(u_upd, Q.updated_by == u_upd.id)
+        .outerjoin(u_cr, Q.created_by == u_cr.id)
+        .order_by(vaqt.desc(), Q.inventar_raqami)
+    )
+    # Ustunlar: inventar, turi, modeli, seria, berilgan sana, status, vaqt, foydalanuvchi
+    pg = paginate(request, query, [
+        text_filter(Q.inventar_raqami),
+        text_filter(Q.turi),
+        text_filter(Q.modeli),
+        text_filter(Q.seria_raqami),
+        datetime_filter(Q.berilgan_sana, "%d.%m.%Y"),
+        status_filter(Q.status, models.QURILMA_STATUS_LABELS, _),
+        datetime_filter(vaqt),
+        text_filter(func.coalesce(u_upd.login, u_cr.login)),
+    ])
+    qurilmalar = pg.items
+    # Autocomplete uchun bazadagi mavjud qurilma turlari
+    turlar = [r[0] for r in db.query(Q.turi).distinct().order_by(Q.turi).all()]
+    # Autocomplete uchun mavjud modellar (har bir model uchun eng so'nggi qurilma turi) — bitta so'rov
+    last_ids = db.query(func.max(Q.id)).group_by(Q.modeli).subquery()
+    modellar = [
+        {"modeli": m, "turi": t}
+        for m, t in db.query(Q.modeli, Q.turi).filter(Q.id.in_(select(last_ids))).order_by(Q.id.desc()).all()
+    ]
+    return templates.TemplateResponse(
+        request,
+        "qurilmalar.html",
+        context(
+            request,
+            qurilmalar=qurilmalar,
+            pg=pg,
+            turlar_json=json.dumps(turlar, ensure_ascii=False),
+            modellar_json=json.dumps(modellar, ensure_ascii=False),
+            msg=request.query_params.get("msg"),
+        ),
+    )
+
+
+@app.post("/qurilmalar/create")
+def qurilma_create(
+    request: Request,
+    turi: str = Form(...),
+    modeli: str = Form(...),
+    seria_raqami: str = Form(...),
+    inventar_raqami: str = Form(...),
+    berilgan_sana: str = Form(""),
+    db: Session = Depends(get_db),
+):
+    user = require_perm(request, db, "qurilmalar", "add")
+    # Sana bo'sh yoki noto'g'ri bo'lsa — bugungi sana
+    try:
+        sana = date.fromisoformat(berilgan_sana.strip()) if berilgan_sana.strip() else date.today()
+    except ValueError:
+        sana = date.today()
+    try:
+        data = schemas.QurilmaCreate(
+            turi=turi.strip(),
+            modeli=modeli.strip(),
+            seria_raqami=seria_raqami.strip(),
+            inventar_raqami=inventar_raqami.strip(),
+            berilgan_sana=sana,
+        )
+        crud.create_qurilma(db, data, user.id)
+    except Exception as e:
+        return error_redirect("/qurilmalar", e)
+    return redirect("/qurilmalar?msg=Qurilma qo'shildi")
+
+
+@app.post("/qurilmalar/{qurilma_id}/update")
+def qurilma_update(
+    request: Request,
+    qurilma_id: int,
+    turi: str = Form(...),
+    modeli: str = Form(...),
+    seria_raqami: str = Form(...),
+    inventar_raqami: str = Form(...),
+    berilgan_sana: str = Form(""),
+    db: Session = Depends(get_db),
+):
+    user = require_perm(request, db, "qurilmalar", "edit")
+    qurilma = crud.get_qurilma(db, qurilma_id)
+    if not qurilma:
+        return redirect("/qurilmalar?msg=Qurilma topilmadi&kind=error")
+    # Sana bo'sh bo'lsa None (tozalash), noto'g'ri bo'lsa ham None
+    try:
+        sana = date.fromisoformat(berilgan_sana.strip()) if berilgan_sana.strip() else None
+    except ValueError:
+        sana = None
+    try:
+        data = schemas.QurilmaUpdate(
+            turi=turi.strip(),
+            modeli=modeli.strip(),
+            seria_raqami=seria_raqami.strip(),
+            inventar_raqami=inventar_raqami.strip(),
+            berilgan_sana=sana,
+        )
+        crud.update_qurilma(db, qurilma, data, user.id)
+    except Exception as e:
+        return error_redirect("/qurilmalar", e)
+    return redirect("/qurilmalar?msg=Qurilma yangilandi")
+
+
+@app.post("/qurilmalar/{qurilma_id}/delete")
+def qurilma_delete(request: Request, qurilma_id: int, db: Session = Depends(get_db)):
+    require_perm(request, db, "qurilmalar", "delete")
+    qurilma = crud.get_qurilma(db, qurilma_id)
+    if not qurilma:
+        return redirect("/qurilmalar?msg=Qurilma topilmadi&kind=error")
+    try:
+        crud.delete_qurilma(db, qurilma)
+    except Exception as e:
+        return error_redirect("/qurilmalar", e)
+    return redirect("/qurilmalar?msg=Qurilma o'chirildi")
+
+
+@app.post("/qurilmalar/{qurilma_id}/hisobdan_chiqarish")
+def qurilma_hisobdan_chiqarish(
+    request: Request,
+    qurilma_id: int,
+    next: str = Form(None),
+    db: Session = Depends(get_db),
+):
+    user = require_perm(request, db, "tarix", "add")
+    # next: faqat /taqsimot ichidagi yo'llar (xavfsizlik)
+    base = next if (next and next.startswith("/taqsimot")) else "/taqsimot"
+    qurilma = crud.get_qurilma(db, qurilma_id)
+    if not qurilma:
+        return redirect(f"{base}?msg=Qurilma topilmadi&kind=error")
+    try:
+        crud.hisobdan_chiqarish(db, qurilma, user.id)
+    except Exception as e:
+        return error_redirect(base, e)
+    return redirect(f"{base}?msg=Qurilma hisobdan chiqarildi")
+
+
+@app.post("/qurilmalar/{qurilma_id}/tiklash")
+def qurilma_tiklash(
+    request: Request,
+    qurilma_id: int,
+    vaqt: str = Form(...),
+    izoh: str = Form(None),
+    next: str = Form(None),
+    db: Session = Depends(get_db),
+):
+    """Hisobdan chiqarilgan qurilmani qaytarish (tiklash) — status 'qaytarilgan' bo'ladi."""
+    user = require_perm(request, db, "tarix", "add")
+    base = next if (next and next.startswith("/taqsimot")) else "/taqsimot"
+    qurilma = crud.get_qurilma(db, qurilma_id)
+    if not qurilma:
+        return redirect(f"{base}?msg=Qurilma topilmadi&kind=error")
+    try:
+        sana = datetime.fromisoformat(vaqt)
+    except ValueError:
+        return redirect(f"{base}?msg=Sana vaqt formati noto'g'ri&kind=error")
+    try:
+        crud.hisobdan_tiklash(db, qurilma, sana, izoh.strip() if izoh else None, user.id)
+    except Exception as e:
+        return error_redirect(base, e)
+    return redirect(f"{base}?msg=Qurilma hisobdan tiklandi va qaytarildi")
+
+
+# ---------- Taqsimot (Qurilmalar statusi) ----------
+def _latest_taqsimot_subquery(db: Session):
+    """Har bir qurilmaning eng so'nggi taqsimoti (vaqt, id bo'yicha) — bitta SQL (window funksiya)."""
+    T = models.Taqsimot
+    ranked = db.query(
+        T.id.label("id"),
+        T.qurilma_id.label("qurilma_id"),
+        func.row_number().over(partition_by=T.qurilma_id, order_by=(T.vaqt.desc(), T.id.desc())).label("rn"),
+    ).subquery()
+    return db.query(ranked.c.id, ranked.c.qurilma_id).filter(ranked.c.rn == 1).subquery()
+
+
+def _status_query(db: Session, translate, as_rows: bool = False):
+    """Qurilmalar statusi: (qurilma, so'nggi taqsimot) juftliklari + ustun filtrlari.
+
+    as_rows=True — ORM obyektlar o'rniga Excel uchun tayyor ustunlar (tez, katta hajmda).
+    """
+    Q, T, X = models.Qurilma, models.Taqsimot, models.Xodim
+    latest = _latest_taqsimot_subquery(db)
+    u_upd, u_cr = aliased(models.User), aliased(models.User)
+    operator = func.coalesce(u_upd.login, u_cr.login)
+    if as_rows:
+        query = db.query(Q.inventar_raqami, Q.turi, Q.modeli, Q.seria_raqami, Q.status,
+                         X.ism_familiyasi, X.tabel_raqami, T.vaqt, operator)
+    else:
+        query = db.query(Q, T)
+    query = (
+        query
+        .select_from(Q)
+        .outerjoin(latest, latest.c.qurilma_id == Q.id)
+        .outerjoin(T, T.id == latest.c.id)
+        .outerjoin(X, X.id == T.xodim_id)
+        .outerjoin(u_upd, T.updated_by == u_upd.id)
+        .outerjoin(u_cr, T.created_by == u_cr.id)
+        # Eng so'nggi faoliyat tepada; taqsimoti yo'q qurilmalar oxirida
+        .order_by(T.vaqt.desc(), Q.id.desc())
+    )
+    if not as_rows:
+        query = query.options(
+            contains_eager(T.xodim),
+            contains_eager(T.updated_by_user.of_type(u_upd)),
+            contains_eager(T.created_by_user.of_type(u_cr)),
+        )
+    xodim_text = text_filter(X.ism_familiyasi, X.tabel_raqami)
+    # Ustunlar: inventar, turi, modeli, seria, status, xodim, vaqt, foydalanuvchi
+    filters = [
+        text_filter(Q.inventar_raqami),
+        text_filter(Q.turi),
+        text_filter(Q.modeli),
+        text_filter(Q.seria_raqami),
+        status_filter(Q.status, models.QURILMA_STATUS_LABELS, translate),
+        # Xodim faqat "berilgan" qurilmada ko'rsatiladi
+        lambda v: and_(Q.status == models.QURILMA_BERILGAN, xodim_text(v)),
+        datetime_filter(T.vaqt),
+        text_filter(operator),
+    ]
+    return query, filters
+
+
+@app.get("/taqsimot", response_class=HTMLResponse)
+def taqsimot_page(request: Request, db: Session = Depends(get_db)):
+    require_perm(request, db, "taqsimot", "view")
+    query, filters = _status_query(db, make_translator(get_lang(request)))
+    pg = paginate(request, query, filters)
+    return templates.TemplateResponse(
+        request,
+        "taqsimot.html",
+        context(
+            request,
+            qurilmalar_tarixi=pg.items,
+            pg=pg,
+            msg=request.query_params.get("msg"),
+        ),
+    )
+
+
+def _tarix_query(db: Session, translate, as_rows: bool = False):
+    """Qurilmalar tarixi: barcha taqsimot yozuvlari + ustun filtrlari (N+1 siz).
+
+    as_rows=True — ORM obyektlar o'rniga Excel uchun tayyor ustunlar (tez, katta hajmda).
+    """
+    T, Q, X = models.Taqsimot, models.Qurilma, models.Xodim
+    u_upd, u_cr = aliased(models.User), aliased(models.User)
+    operator = func.coalesce(u_upd.login, u_cr.login)
+    if as_rows:
+        query = db.query(Q.inventar_raqami, Q.turi, Q.modeli, Q.seria_raqami, X.ism_familiyasi,
+                         X.tabel_raqami, T.vaqt, Q.status, operator, T.izoh).select_from(T)
+    else:
+        query = db.query(T)
+    query = (
+        query
+        .join(Q, T.qurilma_id == Q.id)
+        .outerjoin(X, T.xodim_id == X.id)
+        .outerjoin(u_upd, T.updated_by == u_upd.id)
+        .outerjoin(u_cr, T.created_by == u_cr.id)
+        .order_by(T.vaqt.desc(), T.id.desc())
+    )
+    if not as_rows:
+        query = query.options(
+            contains_eager(T.qurilma),
+            contains_eager(T.xodim),
+            contains_eager(T.updated_by_user.of_type(u_upd)),
+            contains_eager(T.created_by_user.of_type(u_cr)),
+        )
+    # Ustunlar: inventar, turi, modeli, seria, xodim, tabel, vaqt, status, foydalanuvchi, izoh
+    filters = [
+        text_filter(Q.inventar_raqami),
+        text_filter(Q.turi),
+        text_filter(Q.modeli),
+        text_filter(Q.seria_raqami),
+        text_filter(X.ism_familiyasi),
+        text_filter(X.tabel_raqami),
+        datetime_filter(T.vaqt),
+        status_filter(Q.status, models.QURILMA_STATUS_LABELS, translate),
+        text_filter(operator),
+        text_filter(T.izoh),
+    ]
+    return query, filters, text_filter(Q.inventar_raqami)
+
+
+@app.get("/taqsimot/tarix", response_class=HTMLResponse)
+def qurilmalar_tarix_page(request: Request, db: Session = Depends(get_db)):
+    """Qurilmalar tarixi: barcha taqsimot yozuvlari (1 qurilma bir necha marta ko'rinadi).
+
+    Faqat joriy sahifa yuboriladi. Tanlash oynalaridagi qidiruv /api/... orqali ishlaydi.
+    ?q=INV — status sahifasidagi "Tarix" tugmasidan kelganda inventar raqami bo'yicha filtr.
+    """
+    require_perm(request, db, "tarix", "view")
+    query, filters, q_filter = _tarix_query(db, make_translator(get_lang(request)))
+    pg = paginate(request, query, filters, q_filter=q_filter)
+    return templates.TemplateResponse(
+        request,
+        "qurilmalar_tarix.html",
+        context(
+            request,
+            yozuvlar=pg.items,
+            pg=pg,
+            msg=request.query_params.get("msg"),
+        ),
+    )
+
+
+# ---------- Tanlash oynalari uchun qidiruv API (autocomplete) ----------
+# Ilgari barcha qurilma/xodimlar sahifaga JSON qilib yuborilardi (katta hajmda o'nlab MB).
+# Endi brauzer yozilgan matn bo'yicha faqat 10 ta mos yozuvni so'raydi.
+_AC_LIMIT = 10
+
+
+def _qurilma_json(q: models.Qurilma) -> dict:
+    return {"id": q.id, "inventar": q.inventar_raqami, "turi": q.turi,
+            "modeli": q.modeli, "seria": q.seria_raqami, "status": q.status}
+
+
+@app.get("/api/qurilmalar")
+def api_qurilmalar(request: Request, q: str = "", faol: int = 0, db: Session = Depends(get_db)):
+    """Inventar raqami bo'yicha qurilmalar. faol=1 — hisobdan chiqarilganlarsiz."""
+    require_perm(request, db, "tarix", "view")
+    q = q.strip()
+    if not q:
+        return []
+    Q = models.Qurilma
+    query = db.query(Q).filter(Q.inventar_raqami.ilike(like_pattern(q), escape="\\"))
+    if faol:
+        query = query.filter(Q.status != models.QURILMA_HISOB_CHIQARILGAN)
+    return [_qurilma_json(x) for x in query.order_by(Q.inventar_raqami).limit(_AC_LIMIT).all()]
+
+
+@app.get("/api/xodimlar")
+def api_xodimlar(request: Request, q: str = "", db: Session = Depends(get_db)):
+    """Tabel raqami bo'yicha xodimlar."""
+    require_perm(request, db, "tarix", "view")
+    q = q.strip()
+    if not q:
+        return []
+    X = models.Xodim
+    rows = (
+        db.query(X)
+        .filter(X.tabel_raqami.ilike(like_pattern(q), escape="\\"))
+        .order_by(X.tabel_raqami)
+        .limit(_AC_LIMIT)
+        .all()
+    )
+    return [{"id": x.id, "tabel": x.tabel_raqami, "ism": x.ism_familiyasi,
+             "bokod": x.bo_lim_kodi, "bonim": x.bo_lim_nomi} for x in rows]
+
+
+@app.get("/api/qaytarish")
+def api_qaytarish(request: Request, q: str = "", db: Session = Depends(get_db)):
+    """Qaytarish uchun: faol taqsimotlar (berilgan qurilma + so'nggi yozuv) va
+    hisobdan chiqarilgan qurilmalar (tiklash uchun)."""
+    require_perm(request, db, "tarix", "view")
+    q = q.strip()
+    if not q:
+        return []
+    Q, T = models.Qurilma, models.Taqsimot
+    pat = like_pattern(q)
+    out = []
+    berilgan = (
+        db.query(Q)
+        .filter(Q.status == models.QURILMA_BERILGAN, Q.inventar_raqami.ilike(pat, escape="\\"))
+        .order_by(Q.inventar_raqami)
+        .limit(_AC_LIMIT)
+        .all()
+    )
+    for qur in berilgan:
+        tid = db.query(func.max(T.id)).filter(T.qurilma_id == qur.id).scalar()
+        t = crud.get_taqsimot(db, tid) if tid else None
+        if t and t.xodim:
+            out.append({**_qurilma_json(qur), "taqsimot_id": t.id, "qurilma_id": qur.id,
+                        "xodim_ism": t.xodim.ism_familiyasi, "xodim_tabel": t.xodim.tabel_raqami})
+    hisob = (
+        db.query(Q)
+        .filter(Q.status == models.QURILMA_HISOB_CHIQARILGAN, Q.inventar_raqami.ilike(pat, escape="\\"))
+        .order_by(Q.inventar_raqami)
+        .limit(_AC_LIMIT)
+        .all()
+    )
+    for qur in hisob:
+        out.append({**_qurilma_json(qur), "taqsimot_id": None, "qurilma_id": qur.id, "tiklash": True})
+    return out[:_AC_LIMIT]
+
+
+@app.post("/taqsimot/berish")
+def taqsimot_berish(
+    request: Request,
+    xodim_id: int = Form(...),
+    qurilma_id: int = Form(...),
+    vaqt: str = Form(...),
+    izoh: str = Form(None),
+    next: str = Form(None),
+    db: Session = Depends(get_db),
+):
+    user = require_perm(request, db, "tarix", "add")
+    # next: faqat /taqsimot ichidagi yo'llar (xavfsizlik)
+    base = next if (next and next.startswith("/taqsimot")) else "/taqsimot"
+    try:
+        sana = datetime.fromisoformat(vaqt)
+    except ValueError:
+        return redirect(f"{base}?msg=Sana vaqt formati noto'g'ri&kind=error")
+    data = schemas.TaqsimotCreate(
+        xodim_id=xodim_id,
+        qurilma_id=qurilma_id,
+        vaqt=sana,
+        izoh=izoh.strip() if izoh else None,
+    )
+    try:
+        crud.create_taqsimot(db, data, user.id)
+    except Exception as e:
+        return error_redirect(base, e)
+    return redirect(f"{base}?msg=Qurilma muvaffaqiyatli berildi")
+
+
+@app.post("/taqsimot/{taqsimot_id}/qaytarish")
+def taqsimot_qaytarish(
+    request: Request,
+    taqsimot_id: int,
+    vaqt: str = Form(...),
+    izoh: str = Form(None),
+    next: str = Form(None),
+    db: Session = Depends(get_db),
+):
+    user = require_perm(request, db, "tarix", "add")
+    # next: faqat /taqsimot ichidagi yo'llar (xavfsizlik)
+    base = next if (next and next.startswith("/taqsimot")) else "/taqsimot"
+    taqsimot = crud.get_taqsimot(db, taqsimot_id)
+    if not taqsimot:
+        return redirect(f"{base}?msg=Taqsimot topilmadi&kind=error")
+    try:
+        sana = datetime.fromisoformat(vaqt)
+    except ValueError:
+        return redirect(f"{base}?msg=Sana vaqt formati noto'g'ri&kind=error")
+    data = schemas.TaqsimotQaytarish(
+        vaqt=sana,
+        izoh=izoh.strip() if izoh else None,
+    )
+    try:
+        crud.qaytarish(db, taqsimot, data, user.id)
+    except Exception as e:
+        return error_redirect(base, e)
+    return redirect(f"{base}?msg=Qurilma qaytarildi")
+
+
+@app.post("/taqsimot/{taqsimot_id}/edit")
+def taqsimot_edit(
+    request: Request,
+    taqsimot_id: int,
+    qurilma_id: int = Form(None),
+    xodim_id: int = Form(None),
+    vaqt: str = Form(None),
+    izoh: str = Form(None),
+    status: str = Form(None),
+    next: str = Form(None),
+    db: Session = Depends(get_db),
+):
+    """Tarix yozuvini to'liq tahrirlash (qurilma / xodim / vaqt / izoh / status)."""
+    user = require_perm(request, db, "tarix", "edit")
+    base = next if (next and next.startswith("/taqsimot")) else "/taqsimot/tarix"
+    taqsimot = crud.get_taqsimot(db, taqsimot_id)
+    if not taqsimot:
+        return redirect(f"{base}?msg=Taqsimot topilmadi&kind=error")
+    sana = None
+    if vaqt:
+        try:
+            sana = datetime.fromisoformat(vaqt)
+        except ValueError:
+            return redirect(f"{base}?msg=Sana vaqt formati noto'g'ri&kind=error")
+    data = schemas.TaqsimotEdit(
+        qurilma_id=qurilma_id,
+        xodim_id=xodim_id,
+        vaqt=sana,
+        izoh=izoh.strip() if izoh else None,
+        status=status,
+    )
+    try:
+        crud.update_taqsimot(db, taqsimot, data, user.id)
+    except Exception as e:
+        return error_redirect(base, e)
+    return redirect(f"{base}?msg=Tarix yozuvi tahrirlandi")
+
+
+@app.post("/taqsimot/{taqsimot_id}/delete")
+def taqsimot_delete(
+    request: Request,
+    taqsimot_id: int,
+    next: str = Form(None),
+    db: Session = Depends(get_db),
+):
+    """Tarix yozuvini o'chirish (faqat eng so'nggisi bo'lmagan yozuvlar)."""
+    user = require_perm(request, db, "tarix", "delete")
+    base = next if (next and next.startswith("/taqsimot")) else "/taqsimot/tarix"
+    taqsimot = crud.get_taqsimot(db, taqsimot_id)
+    if not taqsimot:
+        return redirect(f"{base}?msg=Taqsimot topilmadi&kind=error")
+    try:
+        crud.delete_taqsimot(db, taqsimot, user.id)
+    except Exception as e:
+        return error_redirect(base, e)
+    return redirect(f"{base}?msg=Tarix yozuvi o'chirildi")
+
+
+# ---------- Excel export (Qurilmalar statusi va tarixi) ----------
+def _apply_column_filters(request: Request, query, filters, q_filter=None):
+    """Sahifadagi ustun filtrlarini (f0, f1, ..., q) eksport so'roviga ham qo'llash."""
+    params = request.query_params
+    for i, build in enumerate(filters):
+        v = (params.get(f"f{i}") or "").strip()
+        if v and build is not None:
+            query = query.filter(build(v))
+    q = (params.get("q") or "").strip()
+    if q and q_filter is not None:
+        query = query.filter(q_filter(q))
+    return query
+
+
+def _excel_response(data: bytes, filename: str):
+    """Tayyor .xlsx baytlarini yuklab olish javobi sifatida qaytarish."""
+    from fastapi.responses import Response
+
+    return Response(
+        content=data,
+        media_type="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+        headers={"Content-Disposition": f"attachment; filename={filename}"},
+    )
+
+
+def _fmt_vaqt(v) -> str:
+    return v.strftime("%d.%m.%Y %H:%M:%S") if v else ""
+
+
+@app.get("/taqsimot/excel")
+def taqsimot_excel(request: Request, db: Session = Depends(get_db)):
+    """Qurilmalar statusi -> Excel (har bir qurilma uchun eng so'nggi holat)."""
+    require_perm(request, db, "taqsimot", "view")
+    _ = make_translator(get_lang(request))
+    # Bitta SQL, ORM obyektlarsiz (tayyor ustunlar). Sahifadagi filtrlar (f0, f1, ...) qo'llanadi.
+    query, filters = _status_query(db, _, as_rows=True)
+    data = _apply_column_filters(request, query, filters).all()
+    labels = {k: _(v) for k, v in models.QURILMA_STATUS_LABELS.items()}
+    headers = ["Inventar raqami", "Turi", "Modeli", "Seria raqami", "Status",
+               "Xodim", "Tabel raqami", "Vaqt", "Foydalanuvchi"]
+    rows = (
+        (inv, turi, modeli, seria, labels.get(status, status), ism or "", tabel or "", _fmt_vaqt(vaqt), op or "")
+        for inv, turi, modeli, seria, status, ism, tabel, vaqt, op in data
+    )
+    # Tez yozuvchi (openpyxl'dan bir necha barobar tez) — katta hajmda muhim
+    data = build_xlsx(_("Qurilmalar statusi"), [_(h) for h in headers], rows)
+    return _excel_response(data, "qurilmalar_statusi.xlsx")
+
+
+@app.get("/taqsimot/tarix/excel")
+def taqsimot_tarix_excel(request: Request, db: Session = Depends(get_db)):
+    """Qurilmalar tarixi -> Excel (barcha taqsimot yozuvlari)."""
+    require_perm(request, db, "tarix", "view")
+    _ = make_translator(get_lang(request))
+    # Bitta SQL, ORM obyektlarsiz (tayyor ustunlar) — 100 000 qatorda ham tez
+    query, filters, q_filter = _tarix_query(db, _, as_rows=True)
+    data = _apply_column_filters(request, query, filters, q_filter).all()
+    labels = {k: _(v) for k, v in models.QURILMA_STATUS_LABELS.items()}
+    headers = ["Inventar raqami", "Turi", "Modeli", "Seria raqami", "Xodim",
+               "Tabel raqami", "Vaqt", "Status", "Foydalanuvchi", "Izoh"]
+    izoh_cache = {}
+
+    def izoh_tr(v):
+        # Izohlar ko'p takrorlanadi ("Hisobdan chiqarildi" va h.k.) — tarjimani keshlaymiz
+        if not v:
+            return ""
+        if v not in izoh_cache:
+            izoh_cache[v] = _(v)
+        return izoh_cache[v]
+
+    rows = (
+        (inv, turi, modeli, seria, ism or "", tabel or "", _fmt_vaqt(vaqt),
+         labels.get(status, status), op or "", izoh_tr(izoh))
+        for inv, turi, modeli, seria, ism, tabel, vaqt, status, op, izoh in data
+    )
+    data = build_xlsx(_("Qurilmalar tarixi"), [_(h) for h in headers], rows)
+    return _excel_response(data, "qurilmalar_tarixi.xlsx")
+
+
+# ---------- Admin panel ----------
+@app.get("/admin", response_class=HTMLResponse)
+def admin_page(request: Request, db: Session = Depends(get_db)):
+    admin = require_admin(request, db)
+    users = crud.get_users(db)
+    # Har bir foydalanuvchi uchun huquqlar soni
+    user_info = []
+    for u in users:
+        pmap = crud.get_permissions_map(db, u.id)
+        count = sum(
+            1
+            for page in pmap.values()
+            for v in page.values()
+            if v
+        )
+        user_info.append((u, count))
+    return templates.TemplateResponse(
+        request,
+        "admin.html",
+        context(
+            request,
+            user_info=user_info,
+            current_admin_id=admin.id,
+            msg=request.query_params.get("msg"),
+        ),
+    )
+
+
+@app.post("/admin/users/create")
+def admin_user_create(
+    request: Request,
+    login: str = Form(...),
+    password: str = Form(...),
+    full_name: str = Form(""),
+    tabel_raqami: str = Form(""),
+    telefon: str = Form(""),
+    izoh: str = Form(""),
+    role: str = Form("user"),
+    db: Session = Depends(get_db),
+):
+    admin = require_admin(request, db)
+    try:
+        data = schemas.UserCreate(
+            login=login.strip(), password=password, full_name=full_name.strip(), role=role,
+            tabel_raqami=tabel_raqami.strip() or None,
+            telefon=telefon.strip() or None,
+            izoh=izoh.strip() or None,
+        )
+        crud.create_user(db, data, admin.id)
+    except Exception as e:
+        return error_redirect("/admin", e)
+    return redirect("/admin?msg=Foydalanuvchi qo'shildi")
+
+
+@app.post("/admin/users/{user_id}/update")
+def admin_user_update(
+    request: Request,
+    user_id: int,
+    login: str = Form(None),
+    full_name: str = Form(""),
+    tabel_raqami: str = Form(""),
+    telefon: str = Form(""),
+    izoh: str = Form(""),
+    role: str = Form("user"),
+    db: Session = Depends(get_db),
+):
+    admin = require_admin(request, db)
+    user = crud.get_user_by_id(db, user_id)
+    if not user:
+        return redirect("/admin?msg=Foydalanuvchi topilmadi&kind=error")
+    # O'zini o'zi user'ga tushira olmaydi (admin qulflanib qolishdan himoya)
+    if user.id == admin.id and role != "admin":
+        return redirect("/admin?msg=O'z rolingizni o'zgartira olmaysiz&kind=error")
+    try:
+        # login yuborilmasa (eski forma) — o'zgarishsiz qoladi
+        # Ixtiyoriy maydonlar: bo'sh qoldirilsa — tozalanadi (NULL)
+        data = schemas.UserUpdate(
+            login=login.strip() if login is not None else None,
+            full_name=full_name.strip(),
+            role=role,
+            tabel_raqami=(tabel_raqami or "").strip() or None,
+            telefon=(telefon or "").strip() or None,
+            izoh=(izoh or "").strip() or None,
+        )
+        crud.update_user(db, user, data, admin.id)
+    except Exception as e:
+        return error_redirect("/admin", e)
+    return redirect("/admin?msg=Foydalanuvchi yangilandi")
+
+
+@app.post("/admin/users/{user_id}/delete")
+def admin_user_delete(request: Request, user_id: int, db: Session = Depends(get_db)):
+    admin = require_admin(request, db)
+    user = crud.get_user_by_id(db, user_id)
+    if not user:
+        return redirect("/admin?msg=Foydalanuvchi topilmadi&kind=error")
+    if user.id == admin.id:
+        return redirect("/admin?msg=O'zingizni o'chira olmaysiz&kind=error")
+    if user.role == "admin" and crud.count_admins(db) <= 1:
+        return redirect("/admin?msg=Yagona adminni o'chira olmaysiz&kind=error")
+    crud.delete_user(db, user)
+    return redirect("/admin?msg=Foydalanuvchi o'chirildi")
+
+
+@app.post("/admin/users/{user_id}/reset_password")
+def admin_user_reset_password(
+    request: Request, user_id: int, password: str = Form(...), db: Session = Depends(get_db)
+):
+    require_admin(request, db)
+    user = crud.get_user_by_id(db, user_id)
+    if not user:
+        return redirect("/admin?msg=Foydalanuvchi topilmadi&kind=error")
+    if len(password) < 4:
+        return redirect("/admin?msg=Parol kamida 4 belgidan iborat bo'lishi kerak&kind=error")
+    crud.reset_password(db, user, password)
+    return redirect("/admin?msg=Parol yangilandi")
+
+
+@app.get("/admin/permissions", response_class=HTMLResponse)
+def admin_permissions_page(
+    request: Request, user_id: int = None, db: Session = Depends(get_db)
+):
+    require_admin(request, db)
+    users = crud.get_users(db)
+    target = crud.get_user_by_id(db, user_id) if user_id else None
+    pmap = crud.get_permissions_map(db, target.id) if target else {}
+    return templates.TemplateResponse(
+        request,
+        "admin_permissions.html",
+        context(
+            request,
+            users=users,
+            target=target,
+            pmap=pmap,
+            perm_pages=models.PERM_PAGES,
+            perm_actions=models.PERM_ACTIONS,
+            page_actions=models.PAGE_ACTIONS,
+            page_labels=models.PAGE_LABELS,
+            action_labels=models.ACTION_LABELS,
+            action_label=models.action_label,
+        ),
+    )
+
+
+@app.post("/admin/permissions/save")
+async def admin_permissions_save(request: Request, db: Session = Depends(get_db)):
+    require_admin(request, db)
+    form = await request.form()
+    try:
+        user_id = int(form.get("user_id", 0))
+    except ValueError:
+        user_id = 0
+    target = crud.get_user_by_id(db, user_id)
+    if not target:
+        return redirect("/admin?msg=Foydalanuvchi topilmadi&kind=error")
+    for page in models.PERM_PAGES:
+        values = {}
+        for action in models.PERM_ACTIONS:
+            key = f"perm_{page}_{action}"
+            values[action] = form.get(key) == "on" and action in models.PAGE_ACTIONS[page]
+        crud.set_user_page_permissions(
+            db, user_id, page,
+            view=values["view"], add=values["add"],
+            edit=values["edit"], delete=values["delete"],
+        )
+    return redirect(f"/admin/permissions?user_id={user_id}&msg=Huquqlar saqlandi")
+
+
+# ---------- Admin: Ma'lumotlar bazasini boshqarish (phpMyAdmin usulida) ----------
+def _db_metadata():
+    """Bazadagi barcha jadvallarni aks ettirish (reflect)."""
+    md = MetaData()
+    md.reflect(bind=engine)
+    return md
+
+
+def _db_get_table(table: str):
+    """Jadval nomini tekshirib, Core Table obyekti qaytaradi (yo'q bo'lsa None)."""
+    md = _db_metadata()
+    if table in md.tables and not table.startswith("sqlite_"):
+        return md.tables[table]
+    return None
+
+
+def _fmt_db_value(v):
+    """Baza qiymatini ko'rish uchun matnga aylantirish (None bo'lsa None qaytaradi)."""
+    if v is None:
+        return None
+    if isinstance(v, bool):
+        return "1" if v else "0"
+    if isinstance(v, datetime):
+        return v.strftime("%Y-%m-%d %H:%M:%S")
+    if isinstance(v, date):
+        return v.strftime("%Y-%m-%d")
+    if isinstance(v, (bytes, bytearray)):
+        return v.decode("utf-8", "replace")
+    return str(v)
+
+
+def _parse_db_value(raw, col_type):
+    """Form qiymatini ustun turiga moslab o'qish (bo'sh -> None/NULL)."""
+    raw = (raw or "").strip()
+    if isinstance(col_type, Boolean):
+        if raw == "":
+            return None
+        return raw in ("1", "on", "true", "True")
+    if isinstance(col_type, Integer):
+        if raw == "":
+            return None
+        try:
+            return int(raw)
+        except ValueError:
+            return None
+    if isinstance(col_type, Float):
+        if raw == "":
+            return None
+        try:
+            return float(raw)
+        except ValueError:
+            return None
+    if isinstance(col_type, DateTime):
+        if raw == "":
+            return None
+        try:
+            return datetime.fromisoformat(raw)
+        except ValueError:
+            return None
+    if isinstance(col_type, Date):
+        if raw == "":
+            return None
+        try:
+            return date.fromisoformat(raw)
+        except ValueError:
+            return None
+    return raw if raw != "" else None
+
+
+@app.get("/admin/database", response_class=HTMLResponse)
+def admin_database_overview(request: Request, db: Session = Depends(get_db)):
+    """Ma'lumotlar bazasi: barcha jadvallar ro'yxati."""
+    require_admin(request, db)
+    md = _db_metadata()
+    order = ["users", "permissions", "xodimlar", "qurilmalar", "taqsimotlar"]
+    tables = []
+    for name in md.tables:
+        if name.startswith("sqlite_"):
+            continue
+        t = md.tables[name]
+        count = db.execute(select(func.count()).select_from(t)).scalar()
+        tables.append({"name": name, "count": count, "columns": len(t.columns)})
+    tables.sort(key=lambda x: order.index(x["name"]) if x["name"] in order else 999)
+    return templates.TemplateResponse(
+        request, "admin_database.html",
+        context(request, tables=tables, msg=request.query_params.get("msg")),
+    )
+
+
+@app.get("/admin/database/table/{table}", response_class=HTMLResponse)
+def admin_database_browse(request: Request, table: str, db: Session = Depends(get_db)):
+    """Jadval qatorlarini ko'rish."""
+    require_admin(request, db)
+    t = _db_get_table(table)
+    if t is None:
+        return redirect("/admin/database?msg=Jadval topilmadi&kind=error")
+    columns = [c.name for c in t.columns]
+    pk_cols = [c.name for c in t.primary_key.columns]
+    # Server tomonda sahifalash + umumiy qidiruv (?q=) — katta jadvallar ham tez ochiladi
+    stmt = select(t)
+    q = (request.query_params.get("q") or "").strip()
+    if q:
+        stmt = stmt.where(any_column_filter(t)(q))
+    total_all = db.execute(select(func.count()).select_from(t)).scalar()
+    total = db.execute(select(func.count()).select_from(stmt.subquery())).scalar() if q else total_all
+    try:
+        per = min(max(int(request.query_params.get("per", 25)), 1), 200)
+    except ValueError:
+        per = 25
+    pages = max(1, -(-total // per))
+    try:
+        page = min(max(int(request.query_params.get("page", 1)), 1), pages)
+    except ValueError:
+        page = 1
+    order = [t.c[pk_cols[0]].desc()] if pk_cols else []
+    rows = db.execute(stmt.order_by(*order).offset((page - 1) * per).limit(per)).fetchall()
+    row_data = []
+    for row in rows:
+        d = dict(zip(columns, row))
+        pk_val = d.get(pk_cols[0]) if pk_cols else None
+        row_data.append({"pk": pk_val, "cells": [_fmt_db_value(v) for v in row]})
+    pg = Page(items=row_data, total=total, page=page, per=per, pages=pages)
+    return templates.TemplateResponse(
+        request, "admin_database_table.html",
+        context(request, table_name=table, columns=columns, pk_cols=pk_cols,
+                row_data=row_data, total=total_all, pg=pg, msg=request.query_params.get("msg")),
+    )
+
+
+@app.get("/admin/database/table/{table}/structure", response_class=HTMLResponse)
+def admin_database_structure(request: Request, table: str, db: Session = Depends(get_db)):
+    """Jadval tuzilishi (ustunlar)."""
+    require_admin(request, db)
+    t = _db_get_table(table)
+    if t is None:
+        return redirect("/admin/database?msg=Jadval topilmadi&kind=error")
+    insp = inspect(engine)
+    cols = insp.get_columns(table)
+    pk = insp.get_pk_constraint(table)
+    fk = insp.get_foreign_keys(table)
+    pk_set = set(pk.get("constrained_columns", []))
+    fk_map = {}
+    for f in fk:
+        for c, r in zip(f["constrained_columns"], f["referred_columns"]):
+            fk_map[c] = f"{f['referred_table']}.{r}"
+    col_list = []
+    for c in cols:
+        col_list.append({
+            "name": c["name"],
+            "type": str(c["type"]),
+            "nullable": c["nullable"],
+            "default": c.get("default"),
+            "pk": c["name"] in pk_set,
+            "fk": fk_map.get(c["name"]),
+        })
+    count = db.execute(select(func.count()).select_from(t)).scalar()
+    return templates.TemplateResponse(
+        request, "admin_database_structure.html",
+        context(request, table_name=table, columns=col_list, row_count=count),
+    )
+
+
+@app.get("/admin/database/sql", response_class=HTMLResponse)
+def admin_database_sql_get(request: Request, db: Session = Depends(get_db)):
+    """SQL so'rovlarini ishlatish sahifasi."""
+    require_admin(request, db)
+    return templates.TemplateResponse(
+        request, "admin_database_sql.html",
+        context(request, result=None, error=None, columns=None, rows=[],
+                affected=None, query=""),
+    )
+
+
+# Xavfli (DDL / bazani o'zgartiruvchi) SQL kalit so'zlari — bajarishdan oldin
+# tasdiq talab qiladi (phpMyAdmin kabi). Maqsad: tasodifiy yoki xato DDL
+# (DROP/ALTER/CREATE/PRAGMA...) bajarilishining oldini olish.
+_DANGEROUS_SQL_KEYWORDS = (
+    "drop", "alter", "create", "truncate", "pragma", "vacuum", "reindex", "attach", "detach",
+)
+
+
+def _is_dangerous_sql(sql: str) -> bool:
+    """SQL so'rovida xavfli (DDL va boshqa) kalit so'z borligini tekshiradi."""
+    sql_lower = sql.lower()
+    for kw in _DANGEROUS_SQL_KEYWORDS:
+        if re.search(rf"\b{kw}\b", sql_lower):
+            return True
+    return False
+
+
+@app.post("/admin/database/sql")
+def admin_database_sql_post(
+    request: Request,
+    query: str = Form(""),
+    confirm: str = Form(""),
+    db: Session = Depends(get_db),
+):
+    """SQL so'rovini bajarish (SELECT/INSERT/UPDATE/DELETE/DDL)."""
+    require_admin(request, db)
+    query = (query or "").strip()
+    if not query:
+        return redirect("/admin/database/sql?msg=So'rov bo'sh&kind=error")
+    sql = query.rstrip(";").strip()
+
+    # Xavfli (DDL) so'rovlar bajarishdan oldin tasdiq talab qiladi
+    if _is_dangerous_sql(sql) and confirm != "1":
+        return templates.TemplateResponse(
+            request, "admin_database_sql.html",
+            context(request, result=None, error=None, columns=None, rows=[],
+                    affected=None, query=query, needs_confirm=True),
+        )
+
+    try:
+        with engine.begin() as conn:
+            result = conn.execute(text(sql))
+            if result.returns_rows:
+                columns = list(result.keys())
+                rows = [[_fmt_db_value(v) for v in row] for row in result.fetchmany(1000)]
+                affected = None
+            else:
+                columns = None
+                rows = []
+                affected = result.rowcount
+    except Exception as e:
+        return templates.TemplateResponse(
+            request, "admin_database_sql.html",
+            context(request, result=None, error=str(e), columns=None, rows=[],
+                    affected=None, query=query),
+        )
+    return templates.TemplateResponse(
+        request, "admin_database_sql.html",
+        context(request, result=True, error=None, columns=columns, rows=rows,
+                affected=affected, query=query),
+    )
+
+
+@app.get("/admin/database/table/{table}/row/{row_id}/edit", response_class=HTMLResponse)
+def admin_database_edit_get(request: Request, table: str, row_id: int, db: Session = Depends(get_db)):
+    """Qatorni tahrirlash formasi."""
+    require_admin(request, db)
+    t = _db_get_table(table)
+    if t is None:
+        return redirect("/admin/database?msg=Jadval topilmadi&kind=error")
+    pk_cols = [c.name for c in t.primary_key.columns]
+    if not pk_cols:
+        return redirect(f"/admin/database/table/{table}?msg=Jadvalda boshli kalit (PK) yo'q&kind=error")
+    pk_col = pk_cols[0]
+    row = db.execute(select(t).where(t.c[pk_col] == row_id)).fetchone()
+    if not row:
+        return redirect(f"/admin/database/table/{table}?msg=Qator topilmadi&kind=error")
+    columns = [c.name for c in t.columns]
+    row_dict = dict(zip(columns, row))
+    insp = inspect(engine)
+    col_types = {c["name"]: c["type"] for c in insp.get_columns(table)}
+    col_meta = []
+    for c in t.columns:
+        col_meta.append({
+            "name": c.name,
+            "type": str(col_types[c.name]),
+            "nullable": c.nullable,
+            "is_pk": c.name in pk_cols,
+        })
+    return templates.TemplateResponse(
+        request, "admin_database_edit.html",
+        context(request, table_name=table, row_id=row_id, pk_col=pk_col,
+                col_meta=col_meta, row=row_dict, msg=request.query_params.get("msg")),
+    )
+
+
+@app.post("/admin/database/table/{table}/row/{row_id}/update")
+async def admin_database_update(request: Request, table: str, row_id: int, db: Session = Depends(get_db)):
+    """Qatorni yangilash."""
+    require_admin(request, db)
+    t = _db_get_table(table)
+    if t is None:
+        return redirect("/admin/database?msg=Jadval topilmadi&kind=error")
+    pk_cols = [c.name for c in t.primary_key.columns]
+    if not pk_cols:
+        return redirect(f"/admin/database/table/{table}?msg=Jadvalda boshli kalit (PK) yo'q&kind=error")
+    pk_col = pk_cols[0]
+    insp = inspect(engine)
+    col_types = {c["name"]: c["type"] for c in insp.get_columns(table)}
+    form = await request.form()
+    values = {}
+    for c in t.columns:
+        if c.name in pk_cols:
+            continue
+        values[c.name] = _parse_db_value(form.get(c.name, ""), col_types[c.name])
+    try:
+        db.execute(update(t).where(t.c[pk_col] == row_id).values(**values))
+        db.commit()
+    except Exception:
+        db.rollback()
+        return redirect(f"/admin/database/table/{table}/row/{row_id}/edit?msg=Xatolik: qator saqlanmadi (qiymatlarni tekshiring)&kind=error")
+    return redirect(f"/admin/database/table/{table}?msg=Qator yangilandi")
+
+
+@app.post("/admin/database/table/{table}/row/{row_id}/delete")
+def admin_database_delete(request: Request, table: str, row_id: int, db: Session = Depends(get_db)):
+    """Qatorni o'chirish (bog'liq jadvallar uchun cascade)."""
+    require_admin(request, db)
+    t = _db_get_table(table)
+    if t is None:
+        return redirect("/admin/database?msg=Jadval topilmadi&kind=error")
+    pk_cols = [c.name for c in t.primary_key.columns]
+    if not pk_cols:
+        return redirect(f"/admin/database/table/{table}?msg=Jadvalda boshli kalit (PK) yo'q&kind=error")
+    pk_col = pk_cols[0]
+    try:
+        # Bog'liq (farzand) qatorlarni avval o'chirish — referensial integrlilik uchun
+        if table == "users":
+            db.execute(delete(models.Permission).where(models.Permission.user_id == row_id))
+        elif table == "xodimlar":
+            db.execute(delete(models.Taqsimot).where(models.Taqsimot.xodim_id == row_id))
+        elif table == "qurilmalar":
+            db.execute(delete(models.Taqsimot).where(models.Taqsimot.qurilma_id == row_id))
+        db.execute(delete(t).where(t.c[pk_col] == row_id))
+        db.commit()
+    except Exception:
+        db.rollback()
+        return redirect(f"/admin/database/table/{table}?msg=Xatolik: qator o'chirilmadi (bog'liq ma'lumotlar bor)&kind=error")
+    return redirect(f"/admin/database/table/{table}?msg=Qator o'chirildi")
+

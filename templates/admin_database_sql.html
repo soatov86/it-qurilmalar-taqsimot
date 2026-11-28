@@ -1,0 +1,84 @@
+{% extends "base.html" %}
+{% block title %}{{ _("SQL so'rov") }} - {{ _("Ma'lumotlar bazasi") }}{% endblock %}
+{% block footer %}{% endblock %}
+{% block content %}
+<div class="page-header">
+    <h1 class="page-title">{{ _("SQL so'rov") }}</h1>
+    <a href="/admin/database" class="btn btn-secondary">{{ icon('arrow-left') }}{{ _("Jadvallar") }}</a>
+</div>
+
+{% if request.query_params.get('msg') %}
+<div class="alert {{ 'alert-error' if request.query_params.get('kind') == 'error' else 'alert-success' }}">{{ _(request.query_params.get('msg')) }}</div>
+{% endif %}
+
+{% if needs_confirm %}
+<div class="card">
+    <h2>{{ icon('alert') }}{{ _("Tasdiqlash kerak") }}</h2>
+    <div class="alert alert-error">
+        {{ _("Bu so'rov xavfli DDL / bazani o'zgartiruvchi amal o'z ichiga oladi (masalan, DROP, ALTER, CREATE, PRAGMA). Bajarishdan oldin tasdiqlang — amal bekor qilib bo'lmaydi.") }}
+    </div>
+    <pre class="db-sql-error">{{ query }}</pre>
+    <form method="post" action="/admin/database/sql">
+        <input type="hidden" name="query" value="{{ query }}">
+        <input type="hidden" name="confirm" value="1">
+        <div class="form-actions">
+            <button type="submit" class="btn btn-danger">{{ icon('alert') }}{{ _("Ha, bajarish") }}</button>
+            <a href="/admin/database/sql" class="btn btn-secondary">{{ _("Bekor qilish") }}</a>
+        </div>
+    </form>
+</div>
+{% endif %}
+
+<div class="card">
+    <h2>{{ _("SQL so'rovini bajarish") }}</h2>
+    <p class="db-hint">{{ _("SELECT, INSERT, UPDATE, DELETE va boshqa SQL so'rovlarini bajarishingiz mumkin. Diqqat: o'zgarishlar darhol saqlanadi. DDL (DROP/ALTER/CREATE/PRAGMA...) so'rovlari uchun qo'shimcha tasdiq so'raladi.") }}</p>
+    <form method="post" action="/admin/database/sql">
+        <div class="form-group">
+            <label>{{ _("SQL so'rovi") }}</label>
+            <textarea name="query" rows="6" class="sql-input" placeholder="{{ _('Masalan: SELECT * FROM qurilmalar LIMIT 10') }}">{{ query }}</textarea>
+        </div>
+        <div class="form-actions">
+            <button type="submit" class="btn btn-primary">{{ icon('play') }}{{ _("Bajarish") }}</button>
+        </div>
+    </form>
+</div>
+
+{% if error %}
+<div class="card">
+    <h2>{{ _("Xato") }}</h2>
+    <div class="alert alert-error"><pre class="db-sql-error">{{ error }}</pre></div>
+</div>
+{% elif result %}
+<div class="card">
+    <h2>{{ _("Natija") }}</h2>
+    {% if columns %}
+    <p class="db-hint">{{ _("{0} ta qator qaytarildi", rows|length) }}{% if rows|length >= 1000 %} {{ _("(faqat 1000 ta ko'rsatiladi)") }}{% endif %}</p>
+    <div class="table-wrapper">
+    <table class="table table-sm">
+        <thead>
+            <tr>
+                {% for col in columns %}
+                <th>{{ col }}</th>
+                {% endfor %}
+            </tr>
+        </thead>
+        <tbody>
+            {% for row in rows %}
+            <tr>
+                {% for v in row %}
+                <td>{% if v is none %}<span class="db-null">NULL</span>{% else %}{{ v }}{% endif %}</td>
+                {% endfor %}
+            </tr>
+            {% endfor %}
+            {% if not rows %}
+            <tr><td colspan="{{ columns|length }}" class="empty-text">{{ _("Natija bo'sh") }}</td></tr>
+            {% endif %}
+        </tbody>
+    </table>
+    </div>
+    {% else %}
+    <div class="alert alert-success">{{ _("Amal muvaffaqiyatli bajarildi. Ta'sirlangan qatorlar:") }} <strong>{{ affected }}</strong></div>
+    {% endif %}
+</div>
+{% endif %}
+{% endblock %}

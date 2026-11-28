@@ -1,0 +1,77 @@
+{% extends "base.html" %}
+{% block title %}{{ _("Huquqlarni boshqarish") }} - {{ _("Admin panel") }}{% endblock %}
+{% block footer %}{% endblock %}
+{% block content %}
+<div class="page-header">
+    <h1 class="page-title">{{ _("Huquqlarni boshqarish") }}</h1>
+    <a href="/admin" class="btn btn-secondary">{{ icon('arrow-left') }}{{ _("Admin panelga qaytish") }}</a>
+</div>
+
+{% if request.query_params.get('msg') %}
+<div class="alert alert-success">{{ _(request.query_params.get('msg')) }}</div>
+{% endif %}
+
+<div class="card">
+    <h2>{{ _("Foydalanuvchini tanlang") }}</h2>
+    <form method="get" action="/admin/permissions" class="perm-select-form">
+        <select name="user_id" onchange="this.form.submit()">
+            {% for u in users %}
+            <option value="{{ u.id }}" {% if target and target.id == u.id %}selected{% endif %}>
+                {{ u.login }}{% if u.full_name %} — {{ u.full_name }}{% endif %}{% if u.role == 'admin' %} (admin){% endif %}
+            </option>
+            {% endfor %}
+        </select>
+    </form>
+</div>
+
+{% if target %}
+{% if target.role == 'admin' %}
+<div class="alert alert-success">
+    {{ _("{0} — admin rolga ega. Adminlarda barcha huquqlar doimiy ochiq, ularni cheklab bo'lmaydi.", target.login) }}
+</div>
+{% else %}
+<form method="post" action="/admin/permissions/save">
+    <input type="hidden" name="user_id" value="{{ target.id }}">
+    <div class="card">
+        <h2>{{ _("{0} uchun huquqlar", target.login) }}</h2>
+        <table class="table perm-table">
+            <thead>
+                <tr>
+                    <th>{{ _("Sahifa") }}</th>
+                    {% for action in perm_actions %}
+                    <th class="perm-center">{{ _(action_labels[action]) }}</th>
+                    {% endfor %}
+                </tr>
+            </thead>
+            <tbody>
+                {% for page in perm_pages %}
+                <tr>
+                    <td><strong>{{ _(page_labels[page]) }}</strong></td>
+                    {% for action in perm_actions %}
+                    <td class="perm-center">
+                        {% if action in page_actions[page] %}
+                        <input type="checkbox" name="perm_{{ page }}_{{ action }}" class="perm-check"
+                               {% if pmap[page][action] %}checked{% endif %}>
+                        {% else %}
+                        <span class="empty-text">—</span>
+                        {% endif %}
+                    </td>
+                    {% endfor %}
+                </tr>
+                {% endfor %}
+            </tbody>
+        </table>
+        <p class="perm-note">
+            {{ _("Izoh:") }} <strong>{{ _("Taqsimot") }}</strong> {{ _("(Qurilmalar statusi) — faqat ko'rish (read-only).") }}<br>
+            <strong>{{ _("Tarix") }}</strong> {{ _("(Qurilmalar tarixi): \"Qo'shish\" = berish/qaytarish/hisobdan chiqarish (yangi tarix yozuvi), \"Tahrirlash\" = yozuvni to'liq tahrirlash (qurilma/xodim/vaqt/izoh), \"O'chirish\" = yozuvni o'chirish (hamma yozuv, eng so'nggisi ham).") }}
+        </p>
+        <div class="form-actions">
+            <button type="submit" class="btn btn-primary">{{ icon('save') }}{{ _("Huquqlarni saqlash") }}</button>
+        </div>
+    </div>
+</form>
+{% endif %}
+{% else %}
+<div class="card"><p class="empty-text">{{ _("Foydalanuvchi tanlang") }}</p></div>
+{% endif %}
+{% endblock %}

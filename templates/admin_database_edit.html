@@ -1,0 +1,50 @@
+{% extends "base.html" %}
+{% block title %}{{ _("Qatorni tahrirlash") }} - {{ _("Ma'lumotlar bazasi") }}{% endblock %}
+{% block footer %}{% endblock %}
+{% block content %}
+<div class="page-header">
+    <h1 class="page-title">{{ table_name }} <span class="db-count">{{ _("— Qator #{0}", row_id) }}</span></h1>
+    <a href="/admin/database/table/{{ table_name }}" class="btn btn-secondary">{{ icon('arrow-left') }}{{ _("Qatorlarga qaytish") }}</a>
+</div>
+
+{% if msg %}
+<div class="alert {{ 'alert-error' if request.query_params.get('kind') == 'error' else 'alert-success' }}">{{ _(msg) }}</div>
+{% endif %}
+
+<div class="card">
+    <h2>{{ _("Qatorni tahrirlash") }}</h2>
+    <p class="db-hint">{{ _("Qiymatlarni o'zgartiring va \"Saqlash\" ni bosing. Bo'sh qoldirilgan maydonlar NULL bo'lib qoladi (ruxsat berilgan ustunlar uchun).") }}</p>
+    <form method="post" action="/admin/database/table/{{ table_name }}/row/{{ row_id }}/update" class="form-grid">
+        {% for c in col_meta %}
+        <div class="form-group">
+            <label>{{ c.name }}
+                {% if c.is_pk %}<span class="badge badge-admin">PK</span>
+                {% elif not c.nullable %}<span class="db-required" title="{{ _('Majburiy') }}">*</span>
+                {% endif %}
+            </label>
+            {% if c.is_pk %}
+            <input type="text" value="{{ row[c.name] }}" disabled>
+            {% elif c.type.startswith('BOOLEAN') %}
+            <select name="{{ c.name }}">
+                <option value="" {% if row[c.name] is none %}selected{% endif %}>NULL</option>
+                <option value="1" {% if row[c.name] %}selected{% endif %}>{{ _("1 (Ha)") }}</option>
+                <option value="0" {% if row[c.name] is not none and not row[c.name] %}selected{% endif %}>{{ _("0 (Yo'q)") }}</option>
+            </select>
+            {% elif 'DATETIME' in c.type %}
+            <input type="datetime-local" step="1" name="{{ c.name }}" value="{{ row[c.name]|datetime_local }}">
+            {% elif 'DATE' in c.type %}
+            <input type="date" name="{{ c.name }}" value="{{ row[c.name]|sana_iso }}">
+            {% elif 'INT' in c.type %}
+            <input type="number" step="any" name="{{ c.name }}" value="{{ row[c.name] if row[c.name] is not none else '' }}">
+            {% else %}
+            <textarea name="{{ c.name }}" rows="2">{{ row[c.name] if row[c.name] is not none else '' }}</textarea>
+            {% endif %}
+        </div>
+        {% endfor %}
+        <div class="form-actions">
+            <button type="submit" class="btn btn-primary">{{ icon('save') }}{{ _("Saqlash") }}</button>
+            <a href="/admin/database/table/{{ table_name }}" class="btn btn-secondary">{{ _("Bekor qilish") }}</a>
+        </div>
+    </form>
+</div>
+{% endblock %}

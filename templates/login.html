@@ -1,0 +1,60 @@
+{% extends "base.html" %}
+{% block title %}{{ _("Kirish") }} - {{ _("IT Qurilmalar Taqsimot Tizimi") }}{% endblock %}
+{% block content %}
+<div class="login-wrapper">
+    <div class="login-card">
+        <div class="login-icon">{{ icon('monitor') }}</div>
+        <h1>{{ _("Xush kelibsiz") }}</h1>
+        <p class="login-subtitle">{{ _("IT Qurilmalar Taqsimot Tizimiga kirish uchun login va parolni kiriting") }}</p>
+
+        {% if error %}
+        <div class="alert alert-error">{{ _(error) }}</div>
+        {% endif %}
+
+        <form method="post" action="/login" class="login-form">
+            <div class="form-group">
+                <label for="login">{{ _("Login") }}</label>
+                <div class="input-icon">
+                    {{ icon('user') }}
+                    <input type="text" id="login" name="login" placeholder="{{ _('Login kiriting') }}" autocomplete="username" required autofocus>
+                </div>
+            </div>
+            <div class="form-group">
+                <label for="password">{{ _("Parol") }}</label>
+                <div class="input-icon has-toggle">
+                    {{ icon('lock') }}
+                    <input type="password" id="password" name="password" placeholder="{{ _('Parol kiriting') }}" autocomplete="current-password" required>
+                    <button type="button" class="pass-toggle" id="pass-toggle"
+                            aria-label="{{ _("Parolni ko'rsatish") }}" title="{{ _("Parolni ko'rsatish") }}" aria-pressed="false">
+                        <span class="pt-show">{{ icon('eye') }}</span><span class="pt-hide">{{ icon('eye-off') }}</span>
+                    </button>
+                </div>
+            </div>
+            <button type="submit" class="btn btn-primary btn-block btn-lg">{{ _("Kirish") }}</button>
+        </form>
+        <script>
+        (function () {
+            var input = document.getElementById('password');
+            var btn = document.getElementById('pass-toggle');
+            btn.addEventListener('click', function () {
+                var show = input.type === 'password';
+                input.type = show ? 'text' : 'password';
+                btn.classList.toggle('is-visible', show);
+                btn.setAttribute('aria-pressed', show ? 'true' : 'false');
+                var label = show ? t("Parolni yashirish") : t("Parolni ko'rsatish");
+                btn.setAttribute('aria-label', label);
+                btn.title = label;
+                // Kursor joyini saqlab, fokusni maydonga qaytarish
+                var pos = input.selectionStart;
+                input.focus();
+                try { input.setSelectionRange(pos, pos); } catch (e) {}
+            });
+            // Forma yuborilganda parol ochiq qolib ketmasin
+            input.form.addEventListener('submit', function () { input.type = 'password'; });
+        })();
+        </script>
+        <p class="login-foot">{{ _("Kirish bilan bog'liq muammo bo'lsa, tizim administratoriga murojaat qiling.") }}</p>
+    </div>
+</div>
+{% endblock %}
+{% block footer %}{% endblock %}

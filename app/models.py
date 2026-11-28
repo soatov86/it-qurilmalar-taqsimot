@@ -1,0 +1,200 @@
+from datetime import datetime
+
+from sqlalchemy import (
+    Boolean,
+    Column,
+    Date,
+    DateTime,
+    ForeignKey,
+    Index,
+    Integer,
+    String,
+    Text,
+    UniqueConstraint,
+)
+from sqlalchemy.orm import relationship
+
+from .database import Base
+
+# Qurilma turlari
+DEVICE_TYPES = [
+    "Notebook",
+    "PC",
+    "Printer",
+    "Projector",
+    "Skaner",
+    "Boshqa",
+]
+
+# Qurilma statuslari
+QURILMA_QAYTARILGAN = "qaytarilgan"
+QURILMA_BERILGAN = "berilgan"
+QURILMA_HISOB_CHIQARILGAN = "hisobdan_chiqarilgan"
+
+QURILMA_STATUS_LABELS = {
+    QURILMA_QAYTARILGAN: "Qaytarilgan",
+    QURILMA_BERILGAN: "Berilgan",
+    QURILMA_HISOB_CHIQARILGAN: "Hisobdan chiqarilgan",
+}
+
+# Ruhsat boshqariladigan sahifalar va ularning amallari
+PERM_PAGES = ["dashboard", "xodimlar", "qurilmalar", "taqsimot", "tarix"]
+PERM_ACTIONS = ["view", "add", "edit", "delete"]
+
+# Har bir sahifada mavjud amallar
+# - taqsimot (Qurilmalar statusi): faqat ko'rish (read-only)
+# - tarix (Qurilmalar tarixi): ko'rish + qo'shish (berish/qaytarish/hisobdan chiqarish) + tahrirlash + o'chirish
+PAGE_ACTIONS = {
+    "dashboard": ["view"],
+    "xodimlar": ["view", "add", "edit", "delete"],
+    "qurilmalar": ["view", "add", "edit", "delete"],
+    "taqsimot": ["view"],
+    "tarix": ["view", "add", "edit", "delete"],
+}
+
+PAGE_LABELS = {
+    "dashboard": "Bosh sahifa",
+    "xodimlar": "Xodimlar",
+    "qurilmalar": "Qurilmalar",
+    "taqsimot": "Qurilmalar statusi",
+    "tarix": "Qurilmalar tarixi",
+}
+
+# Sahifa -> URL (login keyingi yo'nalish uchun)
+PAGE_PATHS = {
+    "dashboard": "/dashboard",
+    "xodimlar": "/xodimlar",
+    "qurilmalar": "/qurilmalar",
+    "taqsimot": "/taqsimot",
+    "tarix": "/taqsimot/tarix",
+}
+
+ACTION_LABELS = {
+    "view": "Ko'rish",
+    "add": "Qo'shish",
+    "edit": "Tahrirlash",
+    "delete": "O'chirish",
+}
+
+# Har bir (sahifa, amal) juftligi uchun aniqroq nomlar (bo'sh = odatiy ACTION_LABELS ishlatiladi)
+ACTION_LABELS_OVERRIDES = {}
+
+
+def action_label(page: str, action: str) -> str:
+    return ACTION_LABELS_OVERRIDES.get((page, action), ACTION_LABELS[action])
+
+
+class User(Base):
+    """Tizim foydalanuvchisi."""
+
+    __tablename__ = "users"
+
+    id = Column(Integer, primary_key=True, index=True)
+    login = Column(String(50), unique=True, index=True, nullable=False)
+    password_hash = Column(String(128), nullable=False)
+    full_name = Column(String(150), default="")
+    tabel_raqami = Column(String(20), nullable=True)
+    telefon = Column(String(30), nullable=True)
+    izoh = Column(Text, nullable=True)
+    role = Column(String(20), default="user", nullable=False)  # admin | user
+    is_active = Column(Boolean, default=True)
+    created_at = Column(DateTime, default=datetime.utcnow)
+    created_by = Column(Integer, ForeignKey("users.id"), nullable=True)
+    updated_by = Column(Integer, ForeignKey("users.id"), nullable=True)
+
+    created_by_user = relationship("User", foreign_keys=[created_by], remote_side=[id])
+    updated_by_user = relationship("User", foreign_keys=[updated_by], remote_side=[id])
+    permissions = relationship(
+        "Permission", back_populates="user", cascade="all, delete-orphan"
+    )
+
+
+class Permission(Base):
+    """Foydalanuvchining sahifaga bo'lgan huquqlari."""
+
+    __tablename__ = "permissions"
+    __table_args__ = (UniqueConstraint("user_id", "page", name="uq_user_page"),)
+
+    id = Column(Integer, primary_key=True, index=True)
+    user_id = Column(Integer, ForeignKey("users.id", ondelete="CASCADE"), nullable=False)
+    page = Column(String(30), nullable=False, index=True)
+    can_view = Column(Boolean, default=False, nullable=False)
+    can_add = Column(Boolean, default=False, nullable=False)
+    can_edit = Column(Boolean, default=False, nullable=False)
+    can_delete = Column(Boolean, default=False, nullable=False)
+
+    user = relationship("User", back_populates="permissions")
+
+
+class Xodim(Base):
+    """Xodim."""
+
+    __tablename__ = "xodimlar"
+
+    id = Column(Integer, primary_key=True, index=True)
+    tabel_raqami = Column(String(4), unique=True, index=True, nullable=False)
+    ism_familiyasi = Column(String(150), nullable=False)
+    telefon = Column(String(30), nullable=True)
+    bo_lim_kodi = Column(String(30), nullable=False)
+    bo_lim_nomi = Column(String(150), nullable=False)
+    created_at = Column(DateTime, default=datetime.utcnow)
+    updated_at = Column(DateTime, default=datetime.utcnow, onupdate=datetime.utcnow)
+    created_by = Column(Integer, ForeignKey("users.id"), nullable=True)
+    updated_by = Column(Integer, ForeignKey("users.id"), nullable=True)
+
+    created_by_user = relationship("User", foreign_keys=[created_by])
+    updated_by_user = relationship("User", foreign_keys=[updated_by])
+    taqsimotlar = relationship(
+        "Taqsimot", back_populates="xodim", cascade="all, delete-orphan"
+    )
+
+
+class Qurilma(Base):
+    """IT qurilma."""
+
+    __tablename__ = "qurilmalar"
+
+    id = Column(Integer, primary_key=True, index=True)
+    turi = Column(String(50), nullable=False, index=True)
+    modeli = Column(String(150), nullable=False)
+    seria_raqami = Column(String(100), unique=True, index=True, nullable=False)
+    inventar_raqami = Column(String(50), unique=True, index=True, nullable=False)
+    berilgan_sana = Column(Date, nullable=True)  # foydalanishga berilgan sana
+    status = Column(
+        String(30), default=QURILMA_QAYTARILGAN, nullable=False, index=True
+    )  # qaytarilgan | berilgan | hisobdan_chiqarilgan
+    created_at = Column(DateTime, default=datetime.utcnow)
+    updated_at = Column(DateTime, default=datetime.utcnow, onupdate=datetime.utcnow)
+    created_by = Column(Integer, ForeignKey("users.id"), nullable=True)
+    updated_by = Column(Integer, ForeignKey("users.id"), nullable=True)
+
+    created_by_user = relationship("User", foreign_keys=[created_by])
+    updated_by_user = relationship("User", foreign_keys=[updated_by])
+    taqsimotlar = relationship(
+        "Taqsimot", back_populates="qurilma", cascade="all, delete-orphan"
+    )
+
+
+class Taqsimot(Base):
+    """Qurilmaning xodimga berilishi (taqsimot)."""
+
+    __tablename__ = "taqsimotlar"
+    # Katta hajmda tezlik uchun indekslar (migrate_db ham mavjud bazaga qo'shadi)
+    __table_args__ = (
+        Index("ix_taqsimotlar_qurilma_vaqt", "qurilma_id", "vaqt", "id"),
+        Index("ix_taqsimotlar_xodim", "xodim_id"),
+        Index("ix_taqsimotlar_vaqt", "vaqt", "id"),
+    )
+
+    id = Column(Integer, primary_key=True, index=True)
+    xodim_id = Column(Integer, ForeignKey("xodimlar.id"), nullable=True)
+    qurilma_id = Column(Integer, ForeignKey("qurilmalar.id"), nullable=False)
+    vaqt = Column(DateTime, nullable=False)  # so'nggi faoliyat vaqti (berilgan yoki qaytarilgan)
+    izoh = Column(Text, nullable=True)
+    created_by = Column(Integer, ForeignKey("users.id"), nullable=True)  # berishni bajargan
+    updated_by = Column(Integer, ForeignKey("users.id"), nullable=True)  # qaytarishni bajargan
+
+    created_by_user = relationship("User", foreign_keys=[created_by])
+    updated_by_user = relationship("User", foreign_keys=[updated_by])
+    xodim = relationship("Xodim", back_populates="taqsimotlar")
+    qurilma = relationship("Qurilma", back_populates="taqsimotlar")

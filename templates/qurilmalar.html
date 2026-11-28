@@ -1,0 +1,265 @@
+{% extends "base.html" %}
+{% block title %}{{ _("Qurilmalar") }} - {{ _("IT Qurilmalar Taqsimot Tizimi") }}{% endblock %}
+{% block footer %}{% endblock %}
+{% block content %}
+<div class="page-header">
+    <h1 class="page-title">{{ _("Qurilmalar ro'yxati") }}</h1>
+    {% if perms.qurilmalar.add %}
+    <button class="btn btn-primary" onclick="openAddModal()">{{ icon('plus') }}{{ _("Yangi qurilma qo'shish") }}</button>
+    {% endif %}
+</div>
+
+{% if msg %}
+<div class="alert {{ 'alert-success' if not request.query_params.get('kind') == 'error' else 'alert-error' }}">{{ _(msg) }}</div>
+{% endif %}
+
+<div class="card">
+    <table class="table table-data" id="table-qurilmalar" data-server="1" data-total="{{ pg.total }}" data-page="{{ pg.page }}" data-per="{{ pg.per }}">
+        <thead>
+            <tr>
+                <th><span class="col-name">{{ _("Inventar raqami") }}</span><input type="text" class="col-filter" placeholder="{{ _('Filtr') }}" autocomplete="off"></th>
+                <th><span class="col-name">{{ _("Turi") }}</span><input type="text" class="col-filter" placeholder="{{ _('Filtr') }}" autocomplete="off"></th>
+                <th><span class="col-name">{{ _("Modeli") }}</span><input type="text" class="col-filter" placeholder="{{ _('Filtr') }}" autocomplete="off"></th>
+                <th><span class="col-name">{{ _("Seria raqami") }}</span><input type="text" class="col-filter" placeholder="{{ _('Filtr') }}" autocomplete="off"></th>
+                <th><span class="col-name">{{ _("Berilgan sana") }}</span><input type="text" class="col-filter" placeholder="{{ _('Filtr') }}" autocomplete="off"></th>
+                <th><span class="col-name">{{ _("Status") }}</span><input type="text" class="col-filter" placeholder="{{ _('Filtr') }}" autocomplete="off"></th>
+                <th><span class="col-name">{{ _("Vaqt") }}</span><input type="text" class="col-filter" placeholder="{{ _('Filtr') }}" autocomplete="off"></th>
+                <th><span class="col-name">{{ _("Foydalanuvchi") }}</span><input type="text" class="col-filter" placeholder="{{ _('Filtr') }}" autocomplete="off"></th>
+                <th>{{ _("Amallar") }}</th>
+            </tr>
+        </thead>
+        <tbody>
+            {% for q in qurilmalar %}
+            <tr>
+                <td>{{ q.inventar_raqami }}</td>
+                <td>{{ q.turi }}</td>
+                <td>{{ q.modeli }}</td>
+                <td>{{ q.seria_raqami }}</td>
+                <td>{{ q.berilgan_sana|sana }}</td>
+                <td>
+                    {% if q.status == 'berilgan' %}
+                    <span class="badge badge-band">{{ _("Berilgan") }}</span>
+                    {% elif q.status == 'hisobdan_chiqarilgan' %}
+                    <span class="badge badge-qaytarilgan">{{ _("Hisobdan chiqarilgan") }}</span>
+                    {% else %}
+                    <span class="badge badge-bosh">{{ _("Qaytarilgan") }}</span>
+                    {% endif %}
+                </td>
+                <td>{{ (q.updated_at or q.created_at)|vaqt }}</td>
+                <td>{{ q | operator }}</td>
+                <td class="actions-cell">
+                    {% if perms.qurilmalar.edit %}
+                    <button class="btn btn-sm btn-warning" onclick="editQurilma({{ q.id }}, '{{ q.turi }}', '{{ q.modeli }}', '{{ q.seria_raqami }}', '{{ q.inventar_raqami }}', '{{ q.berilgan_sana|sana_iso }}')" title="{{ _('Tahrirlash') }}" aria-label="{{ _('Tahrirlash') }}">{{ icon('edit') }}</button>
+                    {% endif %}
+                    {% if perms.qurilmalar.delete %}
+                    <button class="btn btn-sm btn-danger" onclick="deleteQurilma({{ q.id }}, '{{ q.inventar_raqami }}')" title="{{ _("O'chirish") }}" aria-label="{{ _("O'chirish") }}">{{ icon('trash') }}</button>
+                    {% endif %}
+                    {% if not perms.qurilmalar.edit and not perms.qurilmalar.delete %}—{% endif %}
+                </td>
+            </tr>
+            {% else %}
+            <tr><td colspan="9" class="empty-text">{{ _("Hech narsa topilmadi") if pg.filters else _("Hozircha qurilmalar yo'q") }}</td></tr>
+            {% endfor %}
+        </tbody>
+    </table>
+</div>
+
+<!-- Qo'shish modali -->
+<div id="add-modal" class="modal hidden">
+    <div class="modal-content card">
+        <h2>{{ _("Yangi qurilma qo'shish") }}</h2>
+        <form method="post" action="/qurilmalar/create" class="form-grid">
+            <div class="form-group">
+                <label>{{ _("Qurilma turi *") }}</label>
+                <div class="autocomplete">
+                    <input type="text" name="turi" id="add_turi" required placeholder="{{ _('Turi yozing (masalan: Notebook)') }}" autocomplete="off">
+                    <div class="ac-dropdown hidden" id="add_turi_ac"></div>
+                </div>
+            </div>
+            <div class="form-group">
+                <label>{{ _("Modeli *") }}</label>
+                <div class="autocomplete">
+                    <input type="text" name="modeli" id="add_modeli" required placeholder="{{ _('Modelini yozing (masalan: Dell 790)') }}" autocomplete="off">
+                    <div class="ac-dropdown hidden" id="add_modeli_ac"></div>
+                </div>
+            </div>
+            <div class="form-group">
+                <label>{{ _("Seria raqami *") }}</label>
+                <input type="text" name="seria_raqami" required placeholder="{{ _('Masalan: SN123456789') }}">
+            </div>
+            <div class="form-group">
+                <label>{{ _("Inventar raqami *") }}</label>
+                <input type="text" name="inventar_raqami" required placeholder="{{ _('Masalan: INV-001') }}">
+            </div>
+            <div class="form-group">
+                <label>{{ _("Berilgan sana") }}</label>
+                <input type="date" name="berilgan_sana" value="{{ today }}">
+            </div>
+            <div class="form-actions">
+                <button type="submit" class="btn btn-primary">{{ _("Saqlash") }}</button>
+                <button type="button" class="btn btn-secondary" onclick="closeAddModal()">{{ _("Bekor qilish") }}</button>
+            </div>
+        </form>
+    </div>
+</div>
+
+<!-- Tahrirlash modali -->
+<div id="edit-modal" class="modal hidden">
+    <div class="modal-content card">
+        <h2>{{ _("Qurilmani tahrirlash") }}</h2>
+        <form method="post" action="" id="edit-form" class="form-grid">
+            <input type="hidden" name="qurilma_id" id="edit_qurilma_id">
+            <div class="form-group">
+                <label>{{ _("Qurilma turi *") }}</label>
+                <div class="autocomplete">
+                    <input type="text" name="turi" id="edit_turi" required placeholder="{{ _('Turi yozing (masalan: Notebook)') }}" autocomplete="off">
+                    <div class="ac-dropdown hidden" id="edit_turi_ac"></div>
+                </div>
+            </div>
+            <div class="form-group">
+                <label>{{ _("Modeli *") }}</label>
+                <input type="text" name="modeli" id="edit_modeli" required>
+            </div>
+            <div class="form-group">
+                <label>{{ _("Seria raqami *") }}</label>
+                <input type="text" name="seria_raqami" id="edit_seria_raqami" required>
+            </div>
+            <div class="form-group">
+                <label>{{ _("Inventar raqami *") }}</label>
+                <input type="text" name="inventar_raqami" id="edit_inventar_raqami" required>
+            </div>
+            <div class="form-group">
+                <label>{{ _("Berilgan sana") }}</label>
+                <input type="date" name="berilgan_sana" id="edit_berilgan_sana">
+            </div>
+            <div class="form-actions">
+                <button type="submit" class="btn btn-primary">{{ _("Yangilash") }}</button>
+                <button type="button" class="btn btn-secondary" onclick="closeModal()">{{ _("Bekor qilish") }}</button>
+            </div>
+        </form>
+    </div>
+</div>
+
+<script>
+initDataTable('qurilmalar', 10);
+// Qurilma turlari (bazadagi mavjud turlar): yozilganda topiladi,
+// bazada bo'lmasa ham yangi nom qo'shish mumkin
+var TURLAR = {{ turlar_json | safe }};
+function initTuriAutocomplete(inputId, dropdownId) {
+    var input = document.getElementById(inputId);
+    var dropdown = document.getElementById(dropdownId);
+    if (!input || !dropdown) return;
+    input.addEventListener('input', function () {
+        var q = input.value.trim().toLowerCase();
+        dropdown.innerHTML = '';
+        if (!q) { dropdown.classList.add('hidden'); return; }
+        var matches = TURLAR.filter(function (x) {
+            return x.toLowerCase().indexOf(q) !== -1;
+        }).slice(0, 10);
+        if (matches.length === 0) {
+            var empty = document.createElement('div');
+            empty.className = 'ac-item ac-empty';
+            empty.textContent = t("Topilmadi (yangi nom qo'shish mumkin)");
+            dropdown.appendChild(empty);
+        } else {
+            matches.forEach(function (x) {
+                var div = document.createElement('div');
+                div.className = 'ac-item';
+                div.textContent = x;
+                div.addEventListener('mousedown', function (ev) {
+                    ev.preventDefault();
+                    input.value = x;
+                    dropdown.classList.add('hidden');
+                });
+                dropdown.appendChild(div);
+            });
+        }
+        dropdown.classList.remove('hidden');
+    });
+    document.addEventListener('click', function (e) {
+        if (!input.contains(e.target) && !dropdown.contains(e.target)) {
+            dropdown.classList.add('hidden');
+        }
+    });
+}
+initTuriAutocomplete('add_turi', 'add_turi_ac');
+initTuriAutocomplete('edit_turi', 'edit_turi_ac');
+// Bazadagi mavjud modellar: yozilganda topiladi, tanlanganda turi avtomatik to'ldiriladi
+var MODELLAR = {{ modellar_json | safe }};
+function initModeliAutocomplete(inputId, dropdownId, turiInputId) {
+    var input = document.getElementById(inputId);
+    var dropdown = document.getElementById(dropdownId);
+    var turiInput = document.getElementById(turiInputId);
+    if (!input || !dropdown) return;
+    input.addEventListener('input', function () {
+        var q = input.value.trim().toLowerCase();
+        dropdown.innerHTML = '';
+        if (!q) { dropdown.classList.add('hidden'); return; }
+        var matches = MODELLAR.filter(function (m) {
+            return m.modeli.toLowerCase().indexOf(q) !== -1;
+        }).slice(0, 10);
+        if (matches.length === 0) {
+            var empty = document.createElement('div');
+            empty.className = 'ac-item ac-empty';
+            empty.textContent = t("Topilmadi (yangi model qo'shish mumkin)");
+            dropdown.appendChild(empty);
+        } else {
+            matches.forEach(function (m) {
+                var div = document.createElement('div');
+                div.className = 'ac-item';
+                div.innerHTML = '<strong>' + m.modeli + '</strong> &mdash; ' + m.turi;
+                div.addEventListener('mousedown', function (ev) {
+                    ev.preventDefault();
+                    input.value = m.modeli;
+                    if (turiInput) turiInput.value = m.turi;
+                    dropdown.classList.add('hidden');
+                });
+                dropdown.appendChild(div);
+            });
+        }
+        dropdown.classList.remove('hidden');
+    });
+    document.addEventListener('click', function (e) {
+        if (!input.contains(e.target) && !dropdown.contains(e.target)) {
+            dropdown.classList.add('hidden');
+        }
+    });
+}
+initModeliAutocomplete('add_modeli', 'add_modeli_ac', 'add_turi');
+function openAddModal() {
+    document.getElementById('add-modal').classList.remove('hidden');
+}
+function closeAddModal() {
+    document.getElementById('add-modal').classList.add('hidden');
+}
+function editQurilma(id, turi, modeli, seria, inventar, berilganSana) {
+    document.getElementById('edit-form').action = `/qurilmalar/${id}/update`;
+    document.getElementById('edit_turi').value = turi;
+    document.getElementById('edit_modeli').value = modeli;
+    document.getElementById('edit_seria_raqami').value = seria;
+    document.getElementById('edit_inventar_raqami').value = inventar;
+    document.getElementById('edit_berilgan_sana').value = berilganSana || '';
+    document.getElementById('edit-modal').classList.remove('hidden');
+}
+function closeModal() {
+    document.getElementById('edit-modal').classList.add('hidden');
+}
+// Modal ortiga (overlay) bosilsa yopish
+document.querySelectorAll('.modal').forEach(m => {
+    m.addEventListener('click', e => { if (e.target === m) m.classList.add('hidden'); });
+});
+// Esc tugmasi bilan yopish
+document.addEventListener('keydown', e => {
+    if (e.key === 'Escape') document.querySelectorAll('.modal').forEach(m => m.classList.add('hidden'));
+});
+function deleteQurilma(id, inventar) {
+    if (confirm(t("\"{0}\" qurilmasini o'chirmoqchimisiz?", inventar))) {
+        const form = document.createElement('form');
+        form.method = 'POST';
+        form.action = `/qurilmalar/${id}/delete`;
+        document.body.appendChild(form);
+        form.submit();
+    }
+}
+</script>
+{% endblock %}

@@ -1,0 +1,417 @@
+"""Ko'p tillilik (UZ / RU / EN).
+
+Kalit — o'zbekcha matnning o'zi. Shablonlarda: {{ _("Xodimlar") }}.
+Tarjima topilmasa o'zbekcha matn qaytadi (hech narsa buzilmaydi).
+
+Dinamik xabarlar uchun {0}, {1} ko'rinishidagi shablon kalitlar ham bor:
+  "Login '{0}' allaqachon mavjud"  ->  "Логин '{0}' уже существует"
+Bunday kalitlar server xabarini (masalan, flash msg) tarjima qilishda
+regex orqali moslanadi.
+"""
+import re
+
+LANGS = {
+    "uz": "O'zbekcha",
+    "ru": "Русский",
+    "en": "English",
+}
+DEFAULT_LANG = "uz"
+LANG_COOKIE = "lang"
+
+# "o'zbekcha": ("русский", "english")
+_T = {
+    # ---------- Umumiy / navigatsiya ----------
+    "IT Qurilmalar Taqsimot Tizimi": ("Система распределения IT-устройств", "IT Equipment Distribution System"),
+    "IT Qurilmalar": ("IT-устройства", "IT Equipment"),
+    "Taqsimot tizimi": ("Система распределения", "Distribution system"),
+    "Asosiy": ("Основное", "Main"),
+    "Taqsimot": ("Распределение", "Distribution"),
+    "Boshqaruv": ("Управление", "Administration"),
+    "Bosh sahifa": ("Главная", "Dashboard"),
+    "Xodimlar": ("Сотрудники", "Employees"),
+    "Qurilmalar": ("Устройства", "Devices"),
+    "Qurilmalar statusi": ("Статус устройств", "Device status"),
+    "Qurilmalar tarixi": ("История устройств", "Device history"),
+    "Admin panel": ("Панель администратора", "Admin panel"),
+    "Ma'lumotlar bazasi": ("База данных", "Database"),
+    "Admin": ("Админ", "Admin"),
+    "User": ("Пользователь", "User"),
+    "Foydalanuvchi": ("Пользователь", "User"),
+    "Chiqish": ("Выйти", "Log out"),
+    "Menyu": ("Меню", "Menu"),
+    "Panelni yig'ish": ("Свернуть панель", "Collapse sidebar"),
+    "Panelni ochiq qoldirish": ("Закрепить панель", "Keep sidebar open"),
+    "Yorug'/qorong'u rejim": ("Светлая/тёмная тема", "Light/dark mode"),
+    "Til": ("Язык", "Language"),
+    "Yopish": ("Закрыть", "Close"),
+    "Ruxsat yo'q": ("Нет доступа", "Access denied"),
+    "Kirish": ("Вход", "Sign in"),
+
+    # ---------- Umumiy so'zlar / tugmalar ----------
+    "Filtr": ("Фильтр", "Filter"),
+    "Amallar": ("Действия", "Actions"),
+    "Saqlash": ("Сохранить", "Save"),
+    "Yangilash": ("Обновить", "Update"),
+    "Bekor qilish": ("Отмена", "Cancel"),
+    "Tahrirlash": ("Изменить", "Edit"),
+    "O'chirish": ("Удалить", "Delete"),
+    "Qo'shish": ("Добавить", "Add"),
+    "Ko'rish": ("Просмотр", "View"),
+    "Yaratish": ("Создать", "Create"),
+    "Ixtiyoriy": ("Необязательно", "Optional"),
+    "Izoh": ("Комментарий", "Comment"),
+    "Vaqt": ("Время", "Time"),
+    "Status": ("Статус", "Status"),
+    "Turi": ("Тип", "Type"),
+    "Modeli": ("Модель", "Model"),
+    "Seria raqami": ("Серийный номер", "Serial number"),
+    "Inventar raqami": ("Инвентарный номер", "Inventory number"),
+    "Tabel raqami": ("Табельный номер", "Employee ID"),
+    "Ism familiyasi": ("Ф.И.О.", "Full name"),
+    "Telefon": ("Телефон", "Phone"),
+    "Telefon raqam": ("Номер телефона", "Phone number"),
+    "Bo'lim kodi": ("Код отдела", "Department code"),
+    "Bo'lim nomi": ("Название отдела", "Department name"),
+    "Xodim": ("Сотрудник", "Employee"),
+    "Berilgan sana": ("Дата выдачи", "Issue date"),
+    "Tarix": ("История", "History"),
+    "Excelga eksport": ("Экспорт в Excel", "Export to Excel"),
+    "Excelga eksport qilish": ("Экспортировать в Excel", "Export to Excel"),
+    "Topilmadi": ("Не найдено", "Not found"),
+    "Hech narsa topilmadi": ("Ничего не найдено", "Nothing found"),
+    "Oldingi": ("Назад", "Previous"),
+    "Keyingi": ("Далее", "Next"),
+    "Oldingi sahifa": ("Предыдущая страница", "Previous page"),
+    "Keyingi sahifa": ("Следующая страница", "Next page"),
+    "Birinchi sahifa": ("Первая страница", "First page"),
+    "Oxirgi sahifa": ("Последняя страница", "Last page"),
+    "Ko'rsatilmoqda {0}–{1} / {2} ta": ("Показано {0}–{1} из {2}", "Showing {0}–{1} of {2}"),
+    "{0} ta": ("{0}", "{0}"),
+    "Ortga qaytish": ("Вернуться назад", "Go back"),
+
+    # ---------- Statuslar ----------
+    "Berilgan": ("Выдано", "Issued"),
+    "Qaytarilgan": ("Возвращено", "Returned"),
+    "Hisobdan chiqarilgan": ("Списано", "Written off"),
+    "Hisobdan chiqarildi": ("Списано", "Written off"),
+    "Hisobdan tiklandi (qaytarildi)": ("Восстановлено после списания (возвращено)", "Restored from write-off (returned)"),
+
+    # ---------- Login ----------
+    "Xush kelibsiz": ("Добро пожаловать", "Welcome"),
+    "IT Qurilmalar Taqsimot Tizimiga kirish uchun login va parolni kiriting": (
+        "Введите логин и пароль для входа в систему распределения IT-устройств",
+        "Enter your login and password to sign in to the IT Equipment Distribution System"),
+    "Login": ("Логин", "Login"),
+    "Parol": ("Пароль", "Password"),
+    "Login kiriting": ("Введите логин", "Enter login"),
+    "Parol kiriting": ("Введите пароль", "Enter password"),
+    "Parolni ko'rsatish": ("Показать пароль", "Show password"),
+    "Parolni yashirish": ("Скрыть пароль", "Hide password"),
+    "Kirish bilan bog'liq muammo bo'lsa, tizim administratoriga murojaat qiling.": (
+        "Если возникли проблемы со входом, обратитесь к системному администратору.",
+        "If you have trouble signing in, contact your system administrator."),
+    "Avval tizimga kiring": ("Сначала войдите в систему", "Please sign in first"),
+    "Login yoki parol noto'g'ri":("Неверный логин или пароль", "Invalid login or password"),
+    "Urinishlar juda ko'p. Iltimos, 15 daqiqadan so'ng qayta urinib ko'ring.": (
+        "Слишком много попыток. Пожалуйста, повторите через 15 минут.",
+        "Too many attempts. Please try again in 15 minutes."),
+
+    # ---------- 403 ----------
+    "Sizda bu amalni bajarish huquqi yo'q.": ("У вас нет прав для выполнения этого действия.", "You do not have permission to perform this action."),
+    "Kerakli huquqni administratordan so'rashingiz mumkin.": ("Вы можете запросить нужные права у администратора.", "You can request the required permission from an administrator."),
+
+    # ---------- Dashboard ----------
+    "Boshqaruv paneli": ("Панель управления", "Dashboard"),
+    "Salom, {0}! Qurilmalar holati bo'yicha umumiy ko'rinish.": ("Здравствуйте, {0}! Общий обзор состояния устройств.", "Hello, {0}! Here is an overview of your devices."),
+    "Jami qurilmalar": ("Всего устройств", "Total devices"),
+    "Ro'yxatdagi barcha qurilmalar": ("Все устройства в списке", "All registered devices"),
+    "Band (berilgan)": ("Занято (выдано)", "In use (issued)"),
+    "{0}% foydalanishda": ("{0}% используется", "{0}% in use"),
+    "Bo'sh (kutilmoqda)": ("Свободно (в ожидании)", "Available"),
+    "Berishga tayyor": ("Готово к выдаче", "Ready to issue"),
+    "{0}% jami qurilmalardan": ("{0}% от всех устройств", "{0}% of all devices"),
+    "Jami xodimlar": ("Всего сотрудников", "Total employees"),
+    "Ro'yxatdagi xodimlar": ("Сотрудники в списке", "Registered employees"),
+    "Qurilmalar holati": ("Состояние устройств", "Device status overview"),
+    "{0} ta qurilma": ("{0} устройств", "{0} devices"),
+    "Bo'sh": ("Свободно", "Available"),
+    "Qurilmalar turi bo'yicha": ("По типам устройств", "By device type"),
+    "{0} ta tur": ("{0} типов", "{0} types"),
+    "Hozircha qurilmalar yo'q": ("Пока нет устройств", "No devices yet"),
+    "Bo'limlar bo'yicha (faol taqsimotlar)": ("По отделам (активные выдачи)", "By department (active assignments)"),
+    "{0} ta bo'lim": ("{0} отделов", "{0} departments"),
+    "Hozircha faol taqsimotlar yo'q": ("Пока нет активных выдач", "No active assignments yet"),
+    "Xodim qo'shish": ("Добавить сотрудника", "Add employee"),
+    "Qurilma qo'shish": ("Добавить устройство", "Add device"),
+
+    # ---------- Xodimlar ----------
+    "Xodimlar ro'yxati": ("Список сотрудников", "Employees"),
+    "Yangi xodim qo'shish": ("Добавить сотрудника", "Add employee"),
+    "Tabel raqami *": ("Табельный номер *", "Employee ID *"),
+    "Ism familiyasi *": ("Ф.И.О. *", "Full name *"),
+    "Bo'lim kodi *": ("Код отдела *", "Department code *"),
+    "Bo'lim nomi *": ("Название отдела *", "Department name *"),
+    "Masalan: 1234": ("Например: 1234", "e.g. 1234"),
+    "Masalan: Karimov Aziz": ("Например: Каримов Азиз", "e.g. Aziz Karimov"),
+    "Masalan: +998 90 123 45 67": ("Например: +998 90 123 45 67", "e.g. +998 90 123 45 67"),
+    "Masalan: IT01": ("Например: IT01", "e.g. IT01"),
+    "Masalan: IT bo'limi": ("Например: IT-отдел", "e.g. IT department"),
+    "Hozircha xodimlar yo'q": ("Пока нет сотрудников", "No employees yet"),
+    "Xodimni tahrirlash": ("Редактирование сотрудника", "Edit employee"),
+    "\"{0}\" xodimini o'chirmoqchimisiz?": ("Удалить сотрудника «{0}»?", "Delete employee \"{0}\"?"),
+    "Xodim qo'shildi": ("Сотрудник добавлен", "Employee added"),
+    "Xodim yangilandi": ("Сотрудник обновлён", "Employee updated"),
+    "Xodim o'chirildi": ("Сотрудник удалён", "Employee deleted"),
+    "Xodim topilmadi": ("Сотрудник не найден", "Employee not found"),
+    "Tabel raqami '{0}' allaqachon mavjud": ("Табельный номер '{0}' уже существует", "Employee ID '{0}' already exists"),
+    "Bu xodimda hali qaytarilmagan qurilma bor. Avval qurilmalarni qaytarib oling.": (
+        "У этого сотрудника есть невозвращённое устройство. Сначала верните устройства.",
+        "This employee still has an unreturned device. Return the devices first."),
+    "Bu xodimning taqsimot tarixi bor. Avval tarix yozuvlarini o'chiring.": (
+        "У этого сотрудника есть история выдач. Сначала удалите записи истории.",
+        "This employee has assignment history. Delete the history records first."),
+
+    # ---------- Qurilmalar ----------
+    "Qurilmalar ro'yxati": ("Список устройств", "Devices"),
+    "Yangi qurilma qo'shish": ("Добавить устройство", "Add device"),
+    "Qurilma turi *": ("Тип устройства *", "Device type *"),
+    "Modeli *": ("Модель *", "Model *"),
+    "Seria raqami *": ("Серийный номер *", "Serial number *"),
+    "Inventar raqami *": ("Инвентарный номер *", "Inventory number *"),
+    "Turi yozing (masalan: Notebook)": ("Введите тип (например: Notebook)", "Type a device type (e.g. Notebook)"),
+    "Modelini yozing (masalan: Dell 790)": ("Введите модель (например: Dell 790)", "Type a model (e.g. Dell 790)"),
+    "Masalan: SN123456789": ("Например: SN123456789", "e.g. SN123456789"),
+    "Masalan: INV-001": ("Например: INV-001", "e.g. INV-001"),
+    "Qurilmani tahrirlash": ("Редактирование устройства", "Edit device"),
+    "Topilmadi (yangi nom qo'shish mumkin)": ("Не найдено (можно добавить новое)", "Not found (you can add a new one)"),
+    "Topilmadi (yangi model qo'shish mumkin)": ("Не найдено (можно добавить новую модель)", "Not found (you can add a new model)"),
+    "\"{0}\" qurilmasini o'chirmoqchimisiz?": ("Удалить устройство «{0}»?", "Delete device \"{0}\"?"),
+    "Qurilma qo'shildi": ("Устройство добавлено", "Device added"),
+    "Qurilma yangilandi": ("Устройство обновлено", "Device updated"),
+    "Qurilma o'chirildi": ("Устройство удалено", "Device deleted"),
+    "Qurilma topilmadi": ("Устройство не найдено", "Device not found"),
+    "Inventar raqami '{0}' allaqachon mavjud": ("Инвентарный номер '{0}' уже существует", "Inventory number '{0}' already exists"),
+    "Seriya raqami '{0}' allaqachon mavjud": ("Серийный номер '{0}' уже существует", "Serial number '{0}' already exists"),
+    "Bu qurilma hali qaytarilmagan. Avval qaytarib oling.": ("Это устройство ещё не возвращено. Сначала верните его.", "This device has not been returned yet. Return it first."),
+    "Bu qurilmaning taqsimot tarixi bor. Avval tarix yozuvlarini o'chiring.": (
+        "У этого устройства есть история выдач. Сначала удалите записи истории.",
+        "This device has assignment history. Delete the history records first."),
+
+    # ---------- Status / Tarix ----------
+    "Qurilma tarixi": ("История устройства", "Device history"),
+    "Tarix yaratish": ("Создать запись", "New record"),
+    "Amal *": ("Действие *", "Action *"),
+    "Berish (xodimga biriktirish)": ("Выдача (закрепить за сотрудником)", "Issue (assign to employee)"),
+    "Qaytarish": ("Возврат", "Return"),
+    "Hisobdan chiqarish": ("Списание", "Write off"),
+    "Qurilma (inventar raqami) *": ("Устройство (инвентарный номер) *", "Device (inventory number) *"),
+    "Xodim (tabel raqami) *": ("Сотрудник (табельный номер) *", "Employee (employee ID) *"),
+    "Vaqt *": ("Время *", "Time *"),
+    "Inventar raqamini yozing...": ("Введите инвентарный номер...", "Type an inventory number..."),
+    "Tabel raqamini yozing...": ("Введите табельный номер...", "Type an employee ID..."),
+    "Diqqat: hisobdan chiqarilgan qurilma \"Berish\" orqali qayta tiklanishi mumkin.": (
+        "Внимание: списанное устройство можно восстановить через «Выдачу».",
+        "Note: a written-off device can be restored via \"Issue\"."),
+    "Tarix yozuvini tahrirlash": ("Редактирование записи истории", "Edit history record"),
+    "Qurilma statusi": ("Статус устройства", "Device status"),
+    "Tahrirlanayotgan qurilmaning joriy statusini o'zgartiradi": ("Изменяет текущий статус редактируемого устройства", "Changes the current status of the device being edited"),
+    "Hozircha taqsimot yozuvlari yo'q": ("Пока нет записей о выдаче", "No assignment records yet"),
+    "Ism:": ("Ф.И.О.:", "Name:"),
+    "Turi:": ("Тип:", "Type:"),
+    "Modeli:": ("Модель:", "Model:"),
+    "Seria raqami:": ("Серийный номер:", "Serial number:"),
+    "Status:": ("Статус:", "Status:"),
+    "Xodim:": ("Сотрудник:", "Employee:"),
+    "Bo'lim nomi:": ("Отдел:", "Department:"),
+    "Bo'lim kodi:": ("Код отдела:", "Department code:"),
+    "Bu qurilma hisobdan chiqarilgan. Berilsa, u qayta hisobga olinadi (tiklanadi).": (
+        "Это устройство списано. При выдаче оно будет снова поставлено на учёт (восстановлено).",
+        "This device is written off. Issuing it will put it back on record (restore it)."),
+    "Bu qurilma hisobdan chiqarilgan. Qaytarilsa, u qayta hisobga olinadi va \"Qaytarilgan\" holatiga o'tadi.": (
+        "Это устройство списано. При возврате оно будет снова поставлено на учёт и получит статус «Возвращено».",
+        "This device is written off. Returning it will put it back on record with the \"Returned\" status."),
+    "Iltimos, qurilmani tanlang (inventar raqamini yozing).": ("Пожалуйста, выберите устройство (введите инвентарный номер).", "Please select a device (type the inventory number)."),
+    "Iltimos, xodimni tanlang (tabel raqamini yozing).": ("Пожалуйста, выберите сотрудника (введите табельный номер).", "Please select an employee (type the employee ID)."),
+    "Iltimos, amal va mos qurilma/taqsimotni tanlang.": ("Пожалуйста, выберите действие и устройство.", "Please select an action and a device."),
+    "Iltimos, vaqtni belgilang.": ("Пожалуйста, укажите время.", "Please set the time."),
+    "Ma'lumot topilmadi": ("Данные не найдены", "Data not found"),
+    "Bu tarix yozuvini o'chirishni tasdiqlaysizmi?": ("Удалить эту запись истории?", "Delete this history record?"),
+    "Qurilma muvaffaqiyatli berildi": ("Устройство успешно выдано", "Device issued successfully"),
+    "Qurilma qaytarildi": ("Устройство возвращено", "Device returned"),
+    "Qurilma hisobdan chiqarildi": ("Устройство списано", "Device written off"),
+    "Qurilma hisobdan tiklandi va qaytarildi": ("Устройство восстановлено и возвращено", "Device restored and returned"),
+    "Tarix yozuvi tahrirlandi": ("Запись истории изменена", "History record updated"),
+    "Tarix yozuvi o'chirildi": ("Запись истории удалена", "History record deleted"),
+    "Taqsimot topilmadi": ("Запись о выдаче не найдена", "Assignment not found"),
+    "Sana vaqt formati noto'g'ri": ("Неверный формат даты и времени", "Invalid date/time format"),
+    "Bu taqsimot allaqachon qaytarilgan": ("Эта выдача уже возвращена", "This assignment has already been returned"),
+    "Bu qurilma allaqachon hisobdan chiqarilgan": ("Это устройство уже списано", "This device is already written off"),
+    "Bu qurilma hisobdan chiqarilmagan": ("Это устройство не списано", "This device is not written off"),
+    "Noto'g'ri status": ("Неверный статус", "Invalid status"),
+
+    # ---------- Admin ----------
+    "Yangi foydalanuvchi": ("Новый пользователь", "New user"),
+    "Foydalanuvchilar": ("Пользователи", "Users"),
+    "Rol": ("Роль", "Role"),
+    "Huquqlar": ("Права", "Permissions"),
+    "To'liq": ("Полные", "Full"),
+    "{0} ta huquq": ("{0} прав", "{0} permissions"),
+    "(siz)": ("(вы)", "(you)"),
+    "Login *": ("Логин *", "Login *"),
+    "Parol *": ("Пароль *", "Password *"),
+    "Masalan: karimov": ("Например: karimov", "e.g. karimov"),
+    "Kamida 4 belgi": ("Минимум 4 символа", "At least 4 characters"),
+    "User (cheklangan huquqlar)": ("Пользователь (ограниченные права)", "User (limited permissions)"),
+    "Admin (to'liq huquqlar)": ("Администратор (полные права)", "Admin (full permissions)"),
+    "Foydalanuvchini tahrirlash": ("Редактирование пользователя", "Edit user"),
+    "Parolni yangilash": ("Смена пароля", "Change password"),
+    "Yangi parol *": ("Новый пароль *", "New password *"),
+    "\"{0}\" foydalanuvchisini o'chirmoqchimisiz?": ("Удалить пользователя «{0}»?", "Delete user \"{0}\"?"),
+    "Foydalanuvchi qo'shildi": ("Пользователь добавлен", "User added"),
+    "Foydalanuvchi yangilandi": ("Пользователь обновлён", "User updated"),
+    "Foydalanuvchi o'chirildi": ("Пользователь удалён", "User deleted"),
+    "Foydalanuvchi topilmadi": ("Пользователь не найден", "User not found"),
+    "O'z rolingizni o'zgartira olmaysiz": ("Нельзя изменить собственную роль", "You cannot change your own role"),
+    "O'zingizni o'chira olmaysiz": ("Нельзя удалить самого себя", "You cannot delete yourself"),
+    "Yagona adminni o'chira olmaysiz": ("Нельзя удалить единственного администратора", "You cannot delete the only admin"),
+    "Parol kamida 4 belgidan iborat bo'lishi kerak": ("Пароль должен содержать минимум 4 символа", "Password must be at least 4 characters"),
+    "Parol yangilandi": ("Пароль обновлён", "Password updated"),
+    "Login '{0}' allaqachon mavjud": ("Логин '{0}' уже существует", "Login '{0}' already exists"),
+    "Noto'g'ri qiymat ({0}): {1}": ("Неверное значение ({0}): {1}", "Invalid value ({0}): {1}"),
+    "Faqat admin kirishi mumkin": ("Доступ только для администратора", "Admins only"),
+
+    # ---------- Huquqlar ----------
+    "Huquqlarni boshqarish": ("Управление правами", "Manage permissions"),
+    "Admin panelga qaytish": ("Вернуться в панель администратора", "Back to admin panel"),
+    "Foydalanuvchini tanlang": ("Выберите пользователя", "Select a user"),
+    "Foydalanuvchi tanlang": ("Выберите пользователя", "Select a user"),
+    "{0} — admin rolga ega. Adminlarda barcha huquqlar doimiy ochiq, ularni cheklab bo'lmaydi.": (
+        "{0} — администратор. У администраторов все права открыты постоянно, их нельзя ограничить.",
+        "{0} is an admin. Admins always have all permissions; they cannot be restricted."),
+    "{0} uchun huquqlar": ("Права пользователя {0}", "Permissions for {0}"),
+    "Sahifa": ("Страница", "Page"),
+    "Huquqlarni saqlash": ("Сохранить права", "Save permissions"),
+    "Huquqlar saqlandi": ("Права сохранены", "Permissions saved"),
+    "Izoh:": ("Примечание:", "Note:"),
+    "(Qurilmalar statusi) — faqat ko'rish (read-only).": ("(Статус устройств) — только просмотр.", "(Device status) is view-only."),
+    "(Qurilmalar tarixi): \"Qo'shish\" = berish/qaytarish/hisobdan chiqarish (yangi tarix yozuvi), \"Tahrirlash\" = yozuvni to'liq tahrirlash (qurilma/xodim/vaqt/izoh), \"O'chirish\" = yozuvni o'chirish (hamma yozuv, eng so'nggisi ham).": (
+        "(История устройств): «Добавить» = выдача/возврат/списание (новая запись), «Изменить» = полное редактирование записи (устройство/сотрудник/время/комментарий), «Удалить» = удаление записи (любой, включая последнюю).",
+        "(Device history): \"Add\" = issue/return/write off (new record), \"Edit\" = fully edit a record (device/employee/time/comment), \"Delete\" = delete a record (any, including the latest)."),
+
+    # ---------- Ma'lumotlar bazasi ----------
+    "SQL so'rov": ("SQL-запрос", "SQL query"),
+    "Jadvallar": ("Таблицы", "Tables"),
+    "Bazadagi barcha jadvallar. Jadvalni ochish uchun nomini yoki \"Ko'rish\" tugmasini bosing.": (
+        "Все таблицы базы. Чтобы открыть таблицу, нажмите на её название или кнопку «Просмотр».",
+        "All database tables. Click a table name or \"View\" to open it."),
+    "Jadval": ("Таблица", "Table"),
+    "Qatorlar": ("Строки", "Rows"),
+    "Ustunlar": ("Столбцы", "Columns"),
+    "Struktura": ("Структура", "Structure"),
+    "({0} ta qator)": ("({0} строк)", "({0} rows)"),
+    "Qatorlarda qidirish...": ("Поиск по строкам...", "Search rows..."),
+    "Hech qator yo'q": ("Нет строк", "No rows"),
+    "Ushbu qatorni o'chirishni tasdiqlaysizmi?\nDiqqat: bog'liq ma'lumotlar ham o'chirilishi mumkin.": (
+        "Удалить эту строку?\nВнимание: связанные данные тоже могут быть удалены.",
+        "Delete this row?\nWarning: related data may also be deleted."),
+    "Qatorlarni ko'rish": ("Просмотр строк", "View rows"),
+    "Ustunlar ({0} ta)": ("Столбцы ({0})", "Columns ({0})"),
+    "Jami qatorlar:": ("Всего строк:", "Total rows:"),
+    "Nom": ("Имя", "Name"),
+    "Kalit": ("Ключ", "Key"),
+    "Ha": ("Да", "Yes"),
+    "Yo'q": ("Нет", "No"),
+    "— Qator #{0}": ("— Строка #{0}", "— Row #{0}"),
+    "— Struktura": ("— Структура", "— Structure"),
+    "Qatorlarga qaytish": ("Вернуться к строкам", "Back to rows"),
+    "Qatorni tahrirlash": ("Редактирование строки", "Edit row"),
+    "Qiymatlarni o'zgartiring va \"Saqlash\" ni bosing. Bo'sh qoldirilgan maydonlar NULL bo'lib qoladi (ruxsat berilgan ustunlar uchun).": (
+        "Измените значения и нажмите «Сохранить». Пустые поля станут NULL (для столбцов, где это разрешено).",
+        "Change the values and click \"Save\". Empty fields become NULL (where the column allows it)."),
+    "Majburiy": ("Обязательно", "Required"),
+    "1 (Ha)": ("1 (Да)", "1 (Yes)"),
+    "0 (Yo'q)": ("0 (Нет)", "0 (No)"),
+    "Tasdiqlash kerak": ("Требуется подтверждение", "Confirmation required"),
+    "Bu so'rov xavfli DDL / bazani o'zgartiruvchi amal o'z ichiga oladi (masalan, DROP, ALTER, CREATE, PRAGMA). Bajarishdan oldin tasdiqlang — amal bekor qilib bo'lmaydi.": (
+        "Этот запрос содержит опасную DDL-операцию, изменяющую базу (например, DROP, ALTER, CREATE, PRAGMA). Подтвердите перед выполнением — действие нельзя отменить.",
+        "This query contains a dangerous DDL / schema-changing operation (e.g. DROP, ALTER, CREATE, PRAGMA). Confirm before running — it cannot be undone."),
+    "Ha, bajarish": ("Да, выполнить", "Yes, run it"),
+    "SQL so'rovini bajarish": ("Выполнение SQL-запроса", "Run an SQL query"),
+    "SELECT, INSERT, UPDATE, DELETE va boshqa SQL so'rovlarini bajarishingiz mumkin. Diqqat: o'zgarishlar darhol saqlanadi. DDL (DROP/ALTER/CREATE/PRAGMA...) so'rovlari uchun qo'shimcha tasdiq so'raladi.": (
+        "Можно выполнять SELECT, INSERT, UPDATE, DELETE и другие SQL-запросы. Внимание: изменения сохраняются сразу. Для DDL-запросов (DROP/ALTER/CREATE/PRAGMA...) требуется дополнительное подтверждение.",
+        "You can run SELECT, INSERT, UPDATE, DELETE and other SQL queries. Note: changes are saved immediately. DDL queries (DROP/ALTER/CREATE/PRAGMA...) require extra confirmation."),
+    "SQL so'rovi": ("SQL-запрос", "SQL query"),
+    "Masalan: SELECT * FROM qurilmalar LIMIT 10": ("Например: SELECT * FROM qurilmalar LIMIT 10", "e.g. SELECT * FROM qurilmalar LIMIT 10"),
+    "Bajarish": ("Выполнить", "Run"),
+    "Xato": ("Ошибка", "Error"),
+    "Natija": ("Результат", "Result"),
+    "{0} ta qator qaytarildi": ("Возвращено строк: {0}", "{0} rows returned"),
+    "(faqat 1000 ta ko'rsatiladi)": ("(показаны только 1000)", "(only 1000 shown)"),
+    "Natija bo'sh": ("Результат пуст", "Empty result"),
+    "Amal muvaffaqiyatli bajarildi. Ta'sirlangan qatorlar:": ("Операция выполнена. Затронуто строк:", "Done. Rows affected:"),
+    "So'rov bo'sh": ("Пустой запрос", "Empty query"),
+    "Jadval topilmadi": ("Таблица не найдена", "Table not found"),
+    "Jadvalda boshli kalit (PK) yo'q": ("В таблице нет первичного ключа (PK)", "The table has no primary key (PK)"),
+    "Qator topilmadi": ("Строка не найдена", "Row not found"),
+    "Qator yangilandi": ("Строка обновлена", "Row updated"),
+    "Qator o'chirildi": ("Строка удалена", "Row deleted"),
+    "Xatolik: qator saqlanmadi (qiymatlarni tekshiring)": ("Ошибка: строка не сохранена (проверьте значения)", "Error: row not saved (check the values)"),
+    "Xatolik: qator o'chirilmadi (bog'liq ma'lumotlar bor)": ("Ошибка: строка не удалена (есть связанные данные)", "Error: row not deleted (related data exists)"),
+}
+
+# Tez qidirish uchun: til -> {uz: tarjima}
+_IDX = {"ru": 0, "en": 1}
+_DICTS = {lang: {k: v[i] for k, v in _T.items()} for lang, i in _IDX.items()}
+
+# {0} li shablon kalitlar uchun regex (dinamik xabarlarni tarjima qilish)
+_PATTERNS = []
+for _key in _T:
+    if "{0}" in _key:
+        parts = re.split(r"(\{\d\})", _key)
+        rx = "".join("(.+?)" if re.fullmatch(r"\{\d\}", p) else re.escape(p) for p in parts)
+        _PATTERNS.append((re.compile("^" + rx + "$", re.S), _key))
+
+
+def normalize_lang(code: str | None) -> str:
+    return code if code in LANGS else DEFAULT_LANG
+
+
+def get_lang(request) -> str:
+    """So'rov uchun til: cookie -> standart (uz)."""
+    return normalize_lang(request.cookies.get(LANG_COOKIE))
+
+
+def translate(lang: str, text, *args) -> str:
+    """Matnni tarjima qiladi. args berilsa — {0}, {1} o'rniga qo'yiladi."""
+    if text is None:
+        return ""
+    text = str(text)
+    if lang == DEFAULT_LANG or lang not in _DICTS:
+        out = text
+    else:
+        d = _DICTS[lang]
+        out = d.get(text)
+        if out is None:
+            # Dinamik xabar (masalan, server flash xabari): shablon bo'yicha moslash
+            out = text
+            if not args:
+                for rx, key in _PATTERNS:
+                    m = rx.match(text)
+                    if m:
+                        out = d[key]
+                        args = m.groups()
+                        break
+    for i, a in enumerate(args):
+        out = out.replace("{%d}" % i, str(a))
+    return out
+
+
+def make_translator(lang: str):
+    def _(text, *args):
+        return translate(lang, text, *args)
+    return _
+
+
+def js_dict(lang: str) -> dict:
+    """Brauzer (JS) uchun lug'at: {uz: tarjima}. O'zbek tilida bo'sh."""
+    return dict(_DICTS.get(lang, {}))

@@ -1,0 +1,580 @@
+{% extends "base.html" %}
+{% block title %}{{ _("Qurilmalar tarixi") }} - {{ _("IT Qurilmalar Taqsimot Tizimi") }}{% endblock %}
+{% block footer %}{% endblock %}
+{% block content %}
+<div class="page-header">
+    <h1 class="page-title">{{ _("Qurilmalar tarixi") }}</h1>
+    <div class="header-actions">
+        {% if perms.tarix.view %}
+        <a href="/taqsimot/tarix/excel" data-export="1" class="btn btn-info" title="{{ _('Excelga eksport qilish') }}">{{ icon('download') }}{{ _("Excelga eksport") }}</a>
+        {% endif %}
+        {% if perms.taqsimot.view %}
+        <a href="/taqsimot" class="btn btn-secondary">{{ icon('arrow-left') }}{{ _("Qurilmalar statusi") }}</a>
+        {% endif %}
+        {% if perms.tarix.add %}
+        <button type="button" class="btn btn-primary" onclick="openTarixModal()">{{ icon('plus') }}{{ _("Tarix yaratish") }}</button>
+        {% endif %}
+    </div>
+</div>
+
+{% if msg %}
+<div class="alert {{ 'alert-error' if request.query_params.get('kind') == 'error' else 'alert-success' }}">{{ _(msg) }}</div>
+{% endif %}
+
+<div class="card">
+    <table class="table table-data" id="table-tarix" data-server="1" data-total="{{ pg.total }}" data-page="{{ pg.page }}" data-per="{{ pg.per }}">
+        <thead>
+            <tr>
+                <th><span class="col-name">{{ _("Inventar raqami") }}</span><input type="text" class="col-filter" placeholder="{{ _('Filtr') }}" autocomplete="off"></th>
+                <th><span class="col-name">{{ _("Turi") }}</span><input type="text" class="col-filter" placeholder="{{ _('Filtr') }}" autocomplete="off"></th>
+                <th><span class="col-name">{{ _("Modeli") }}</span><input type="text" class="col-filter" placeholder="{{ _('Filtr') }}" autocomplete="off"></th>
+                <th><span class="col-name">{{ _("Seria raqami") }}</span><input type="text" class="col-filter" placeholder="{{ _('Filtr') }}" autocomplete="off"></th>
+                <th><span class="col-name">{{ _("Xodim") }}</span><input type="text" class="col-filter" placeholder="{{ _('Filtr') }}" autocomplete="off"></th>
+                <th><span class="col-name">{{ _("Tabel raqami") }}</span><input type="text" class="col-filter" placeholder="{{ _('Filtr') }}" autocomplete="off"></th>
+                <th><span class="col-name">{{ _("Vaqt") }}</span><input type="text" class="col-filter" placeholder="{{ _('Filtr') }}" autocomplete="off"></th>
+                <th><span class="col-name">{{ _("Status") }}</span><input type="text" class="col-filter" placeholder="{{ _('Filtr') }}" autocomplete="off"></th>
+                <th><span class="col-name">{{ _("Foydalanuvchi") }}</span><input type="text" class="col-filter" placeholder="{{ _('Filtr') }}" autocomplete="off"></th>
+                <th><span class="col-name">{{ _("Izoh") }}</span><input type="text" class="col-filter" placeholder="{{ _('Filtr') }}" autocomplete="off"></th>
+                <th><span class="col-name">{{ _("Amallar") }}</span></th>
+            </tr>
+        </thead>
+        <tbody>
+            {% for t in yozuvlar %}
+            <tr>
+                <td>{{ t.qurilma.inventar_raqami }}</td>
+                <td>{{ t.qurilma.turi }}</td>
+                <td>{{ t.qurilma.modeli }}</td>
+                <td>{{ t.qurilma.seria_raqami }}</td>
+                <td>{% if t.xodim %}{{ t.xodim.ism_familiyasi }}{% else %}—{% endif %}</td>
+                <td>{% if t.xodim %}{{ t.xodim.tabel_raqami }}{% else %}—{% endif %}</td>
+                <td>{{ t.vaqt|vaqt }}</td>
+                <td>
+                    {% if t.qurilma.status == 'berilgan' %}
+                    <span class="badge badge-band">{{ _("Berilgan") }}</span>
+                    {% elif t.qurilma.status == 'hisobdan_chiqarilgan' %}
+                    <span class="badge badge-qaytarilgan">{{ _("Hisobdan chiqarilgan") }}</span>
+                    {% else %}
+                    <span class="badge badge-bosh">{{ _("Qaytarilgan") }}</span>
+                    {% endif %}
+                </td>
+                <td>{{ t | operator }}</td>
+                <td>{% if t.izoh %}{{ _(t.izoh) }}{% else %}—{% endif %}</td>
+                <td class="row-actions">
+                    {% if perms.tarix.edit %}
+                    <button type="button" class="btn btn-sm btn-secondary" onclick="openEditModal(this)"
+                        data-id="{{ t.id }}" title="{{ _('Tahrirlash') }}"
+                        data-qurilma-id="{{ t.qurilma.id }}" data-inventar="{{ t.qurilma.inventar_raqami }}"
+                        data-q-turi="{{ t.qurilma.turi }}" data-q-modeli="{{ t.qurilma.modeli }}"
+                        data-q-seria="{{ t.qurilma.seria_raqami }}" data-q-status="{{ t.qurilma.status }}"
+                        data-xodim-id="{{ t.xodim.id if t.xodim else '' }}" data-tabel="{{ t.xodim.tabel_raqami if t.xodim else '' }}"
+                        data-ism="{{ t.xodim.ism_familiyasi if t.xodim else '' }}" data-bonim="{{ t.xodim.bo_lim_nomi if t.xodim else '' }}"
+                        data-bokod="{{ t.xodim.bo_lim_kodi if t.xodim else '' }}"
+                        data-vaqt="{{ t.vaqt.strftime('%Y-%m-%dT%H:%M:%S') }}" data-izoh="{{ t.izoh or '' }}">{{ icon('edit') }}</button>
+                    {% endif %}
+                    {% if perms.tarix.delete %}
+                    <button type="button" class="btn btn-sm btn-danger" onclick="deleteTarix(this)"
+                        data-id="{{ t.id }}" title="{{ _("O'chirish") }}">{{ icon('trash') }}</button>
+                    {% endif %}
+                </td>
+            </tr>
+            {% else %}
+            <tr><td colspan="11" class="empty-text">{{ _("Hech narsa topilmadi") if pg.filters else _("Hozircha taqsimot yozuvlari yo'q") }}</td></tr>
+            {% endfor %}
+        </tbody>
+    </table>
+</div>
+
+<!-- Tarix yaratish modali (berish / qaytarish / hisobdan chiqarish) -->
+<div id="tarix-modal" class="modal hidden">
+    <div class="modal-content card">
+        <h2>{{ _("Tarix yaratish") }}</h2>
+        <form method="post" action="" id="tarix-form" class="form-grid">
+            <input type="hidden" name="next" value="/taqsimot/tarix">
+            <div class="form-group">
+                <label>{{ _("Amal *") }}</label>
+                <select id="tarix-amal" required>
+                    <option value="berish">{{ _("Berish (xodimga biriktirish)") }}</option>
+                    <option value="qaytarish">{{ _("Qaytarish") }}</option>
+                    <option value="hisob">{{ _("Hisobdan chiqarish") }}</option>
+                </select>
+            </div>
+
+            <!-- Berish maydonlari -->
+            <div class="tarix-group" id="group-berish">
+                <div class="form-group">
+                    <label>{{ _("Qurilma (inventar raqami) *") }}</label>
+                    <div class="autocomplete">
+                        <input type="text" id="berish_qurilma_input" placeholder="{{ _('Inventar raqamini yozing...') }}" autocomplete="off">
+                        <input type="hidden" name="qurilma_id" id="berish_qurilma_id">
+                        <div class="ac-dropdown hidden" id="berish_qurilma_ac"></div>
+                    </div>
+                    <div class="ac-info hidden" id="berish_qurilma_info"></div>
+                </div>
+                <div class="form-group">
+                    <label>{{ _("Xodim (tabel raqami) *") }}</label>
+                    <div class="autocomplete">
+                        <input type="text" id="berish_xodim_input" placeholder="{{ _('Tabel raqamini yozing...') }}" autocomplete="off">
+                        <input type="hidden" name="xodim_id" id="berish_xodim_id">
+                        <div class="ac-dropdown hidden" id="berish_xodim_ac"></div>
+                    </div>
+                    <div class="ac-info hidden" id="berish_xodim_info"></div>
+                </div>
+                <div class="form-group">
+                    <label>{{ _("Vaqt *") }}</label>
+                    <input type="datetime-local" step="1" name="vaqt" required value="{{ now }}">
+                </div>
+                <div class="form-group">
+                    <label>{{ _("Izoh") }}</label>
+                    <textarea name="izoh" rows="2" placeholder="{{ _('Ixtiyoriy') }}"></textarea>
+                </div>
+            </div>
+
+            <!-- Qaytarish maydonlari -->
+            <div class="tarix-group hidden" id="group-qaytarish">
+                <div class="form-group">
+                    <label>{{ _("Qurilma (inventar raqami) *") }}</label>
+                    <div class="autocomplete">
+                        <input type="text" id="qaytarish_qurilma_input" placeholder="{{ _('Inventar raqamini yozing...') }}" autocomplete="off">
+                        <input type="hidden" id="qaytarish_taqsimot_id">
+                        <input type="hidden" id="qaytarish_tiklash_qurilma_id">
+                        <div class="ac-dropdown hidden" id="qaytarish_qurilma_ac"></div>
+                    </div>
+                    <div class="ac-info hidden" id="qaytarish_qurilma_info"></div>
+                </div>
+                <div class="form-group">
+                    <label>{{ _("Vaqt *") }}</label>
+                    <input type="datetime-local" step="1" name="vaqt" required value="{{ now }}">
+                </div>
+                <div class="form-group">
+                    <label>{{ _("Izoh") }}</label>
+                    <textarea name="izoh" rows="2" placeholder="{{ _('Ixtiyoriy') }}"></textarea>
+                </div>
+            </div>
+
+            <!-- Hisobdan chiqarish maydonlari -->
+            <div class="tarix-group hidden" id="group-hisob">
+                <div class="form-group">
+                    <label>{{ _("Qurilma (inventar raqami) *") }}</label>
+                    <div class="autocomplete">
+                        <input type="text" id="hisob_qurilma_input" placeholder="{{ _('Inventar raqamini yozing...') }}" autocomplete="off">
+                        <input type="hidden" id="hisob_qurilma_id">
+                        <div class="ac-dropdown hidden" id="hisob_qurilma_ac"></div>
+                    </div>
+                    <div class="ac-info hidden" id="hisob_qurilma_info"></div>
+                </div>
+                <p class="empty-text">{{ _('Diqqat: hisobdan chiqarilgan qurilma "Berish" orqali qayta tiklanishi mumkin.') }}</p>
+            </div>
+
+            <div class="form-actions">
+                <button type="submit" class="btn btn-primary">{{ _("Yaratish") }}</button>
+                <button type="button" class="btn btn-secondary" onclick="closeModal('tarix-modal')">{{ _("Bekor qilish") }}</button>
+            </div>
+        </form>
+    </div>
+</div>
+
+<!-- Tarix yozuvini tahrirlash modali (to'liq qator: qurilma / xodim / vaqt / izoh) -->
+<div id="tarix-edit-modal" class="modal hidden">
+    <div class="modal-content card">
+        <h2>{{ _("Tarix yozuvini tahrirlash") }}</h2>
+        <form method="post" action="" id="tarix-edit-form" class="form-grid">
+            <input type="hidden" name="next" value="/taqsimot/tarix">
+            <input type="hidden" id="edit-taqsimot-id">
+            <input type="hidden" id="edit-allow-no-xodim" value="0">
+            <div class="form-group">
+                <label>{{ _("Qurilma (inventar raqami) *") }}</label>
+                <div class="autocomplete">
+                    <input type="text" id="edit_qurilma_input" placeholder="{{ _('Inventar raqamini yozing...') }}" autocomplete="off">
+                    <input type="hidden" name="qurilma_id" id="edit_qurilma_id">
+                    <div class="ac-dropdown hidden" id="edit_qurilma_ac"></div>
+                </div>
+                <div class="ac-info hidden" id="edit_qurilma_info"></div>
+            </div>
+            <div class="form-group">
+                <label>{{ _("Xodim (tabel raqami) *") }}</label>
+                <div class="autocomplete">
+                    <input type="text" id="edit_xodim_input" placeholder="{{ _('Tabel raqamini yozing...') }}" autocomplete="off">
+                    <input type="hidden" name="xodim_id" id="edit_xodim_id">
+                    <div class="ac-dropdown hidden" id="edit_xodim_ac"></div>
+                </div>
+                <div class="ac-info hidden" id="edit_xodim_info"></div>
+            </div>
+            <div class="form-group">
+                <label>{{ _("Vaqt *") }}</label>
+                <input type="datetime-local" step="1" name="vaqt" id="edit-vaqt" required>
+            </div>
+            <div class="form-group">
+                <label>{{ _("Izoh") }}</label>
+                <textarea name="izoh" rows="3" id="edit-izoh" placeholder="{{ _('Ixtiyoriy') }}"></textarea>
+            </div>
+            <div class="form-group form-group-section">
+                <label>{{ _("Qurilma statusi") }}</label>
+                <select name="status" id="edit-status">
+                    <option value="qaytarilgan">{{ _("Qaytarilgan") }}</option>
+                    <option value="berilgan">{{ _("Berilgan") }}</option>
+                    <option value="hisobdan_chiqarilgan">{{ _("Hisobdan chiqarilgan") }}</option>
+                </select>
+                <small class="form-hint">{{ _("Tahrirlanayotgan qurilmaning joriy statusini o'zgartiradi") }}</small>
+            </div>
+            <div class="form-actions">
+                <button type="submit" class="btn btn-primary">{{ _("Saqlash") }}</button>
+                <button type="button" class="btn btn-secondary" onclick="closeModal('tarix-edit-modal')">{{ _("Bekor qilish") }}</button>
+            </div>
+        </form>
+    </div>
+</div>
+
+<script>
+initDataTable('tarix', 10);
+// Autocomplete: yozilgan matn bo'yicha serverdan faqat 10 ta mos yozuv olinadi
+var API_QURILMALAR = '/api/qurilmalar';
+var API_QURILMALAR_FAOL = '/api/qurilmalar?faol=1';   // hisobdan chiqarilganlarsiz
+var API_XODIMLAR = '/api/xodimlar';
+var API_QAYTARISH = '/api/qaytarish';                 // faol taqsimotlar + hisobdan chiqarilganlar
+function statusLabel(s) {
+    var map = { 'qaytarilgan': 'Qaytarilgan', 'berilgan': 'Berilgan', 'hisobdan_chiqarilgan': 'Hisobdan chiqarilgan' };
+    return t(map[s] || s);
+}
+function initAutocomplete(inputId, dropdownId, apiUrl, keyField, renderFn, onSelect, onClear) {
+    var input = document.getElementById(inputId);
+    var dropdown = document.getElementById(dropdownId);
+    if (!input || !dropdown) return;
+    var timer = null, seq = 0;
+    input.addEventListener('input', function () {
+        var q = input.value.trim();
+        if (onClear) onClear();
+        clearTimeout(timer);
+        if (!q) { dropdown.innerHTML = ''; dropdown.classList.add('hidden'); return; }
+        var my = ++seq;
+        timer = setTimeout(function () {
+            var url = apiUrl + (apiUrl.indexOf('?') === -1 ? '?' : '&') + 'q=' + encodeURIComponent(q);
+            fetch(url, { headers: { 'Accept': 'application/json' } })
+                .then(function (r) { return r.ok ? r.json() : []; })
+                .catch(function () { return []; })
+                .then(function (matches) {
+                    if (my !== seq) return;  // eskirgan javob (foydalanuvchi yozishda davom etgan)
+                    showMatches(matches);
+                });
+        }, 200);
+    });
+    function showMatches(matches) {
+        dropdown.innerHTML = '';
+        if (matches.length === 0) {
+            var empty = document.createElement('div');
+            empty.className = 'ac-item ac-empty';
+            empty.textContent = t('Topilmadi');
+            dropdown.appendChild(empty);
+        } else {
+            matches.forEach(function (item) {
+                var div = document.createElement('div');
+                div.className = 'ac-item';
+                div.innerHTML = renderFn(item);
+                div.addEventListener('mousedown', function (ev) {
+                    ev.preventDefault();
+                    input.value = item[keyField];
+                    dropdown.classList.add('hidden');
+                    onSelect(item);
+                });
+                dropdown.appendChild(div);
+            });
+        }
+        dropdown.classList.remove('hidden');
+    }
+    document.addEventListener('click', function (e) {
+        if (!input.contains(e.target) && !dropdown.contains(e.target)) {
+            dropdown.classList.add('hidden');
+        }
+    });
+}
+// Qurilma: inventar raqami bo'yicha qidiruv
+initAutocomplete(
+    'berish_qurilma_input', 'berish_qurilma_ac', API_QURILMALAR, 'inventar',
+    function (q) { return '<strong>' + q.inventar + '</strong> &mdash; ' + q.turi + ' ' + q.modeli + ' <em>(' + statusLabel(q.status) + ')</em>'; },
+    function (q) {
+        document.getElementById('berish_qurilma_id').value = q.id;
+        var info = document.getElementById('berish_qurilma_info');
+        info.innerHTML =
+            '<div class="ac-info-row"><span>' + t('Turi:') + '</span> ' + q.turi + '</div>' +
+            '<div class="ac-info-row"><span>' + t('Modeli:') + '</span> ' + q.modeli + '</div>' +
+            '<div class="ac-info-row"><span>' + t('Seria raqami:') + '</span> ' + q.seria + '</div>' +
+            '<div class="ac-info-row"><span>' + t('Status:') + '</span> ' + statusLabel(q.status) + '</div>' +
+            (q.status === 'hisobdan_chiqarilgan'
+                ? '<div class="ac-warn">' + t('Bu qurilma hisobdan chiqarilgan. Berilsa, u qayta hisobga olinadi (tiklanadi).') + '</div>'
+                : '');
+        info.classList.toggle('ac-info-warn', q.status === 'hisobdan_chiqarilgan');
+        info.classList.remove('hidden');
+    },
+    function () {
+        document.getElementById('berish_qurilma_id').value = '';
+        document.getElementById('berish_qurilma_info').classList.add('hidden');
+    }
+);
+// Xodim: tabel raqami bo'yicha qidiruv + ma'lumotlarni avtomatik to'ldirish
+initAutocomplete(
+    'berish_xodim_input', 'berish_xodim_ac', API_XODIMLAR, 'tabel',
+    function (x) { return '<strong>' + x.tabel + '</strong> &mdash; ' + x.ism; },
+    function (x) {
+        document.getElementById('berish_xodim_id').value = x.id;
+        var xinfo = document.getElementById('berish_xodim_info');
+        xinfo.innerHTML =
+            '<div class="ac-info-row"><span>' + t('Ism:') + '</span> ' + x.ism + '</div>' +
+            '<div class="ac-info-row"><span>' + t("Bo'lim nomi:") + '</span> ' + x.bonim + '</div>' +
+            '<div class="ac-info-row"><span>' + t("Bo'lim kodi:") + '</span> ' + x.bokod + '</div>';
+        xinfo.classList.remove('hidden');
+    },
+    function () {
+        document.getElementById('berish_xodim_id').value = '';
+        document.getElementById('berish_xodim_info').classList.add('hidden');
+    }
+);
+// Qaytarish: inventar raqami bo'yicha qidiruv (faol taqsimotlar + hisobdan chiqarilganlar)
+// Eslatma: parametr nomi "r" — "t" tarjima funksiyasini yopib qo'ymasligi uchun
+initAutocomplete(
+    'qaytarish_qurilma_input', 'qaytarish_qurilma_ac', API_QAYTARISH, 'inventar',
+    function (r) { return '<strong>' + r.inventar + '</strong> &mdash; ' + r.turi + ' ' + r.modeli + ' <em>(' + statusLabel(r.status) + ')</em>'; },
+    function (r) {
+        document.getElementById('qaytarish_taqsimot_id').value = r.tiklash ? '' : r.taqsimot_id;
+        document.getElementById('qaytarish_tiklash_qurilma_id').value = r.tiklash ? r.qurilma_id : '';
+        var info = document.getElementById('qaytarish_qurilma_info');
+        info.innerHTML =
+            '<div class="ac-info-row"><span>' + t('Turi:') + '</span> ' + r.turi + '</div>' +
+            '<div class="ac-info-row"><span>' + t('Modeli:') + '</span> ' + r.modeli + '</div>' +
+            '<div class="ac-info-row"><span>' + t('Seria raqami:') + '</span> ' + r.seria + '</div>' +
+            (r.tiklash ? '' : '<div class="ac-info-row"><span>' + t('Xodim:') + '</span> ' + r.xodim_ism + ' (' + r.xodim_tabel + ')</div>') +
+            '<div class="ac-info-row"><span>' + t('Status:') + '</span> ' + statusLabel(r.status) + '</div>' +
+            (r.tiklash
+                ? '<div class="ac-warn">' + t('Bu qurilma hisobdan chiqarilgan. Qaytarilsa, u qayta hisobga olinadi va "Qaytarilgan" holatiga o\'tadi.') + '</div>'
+                : '');
+        info.classList.toggle('ac-info-warn', !!r.tiklash);
+        info.classList.remove('hidden');
+        updateTarixForm();
+    },
+    function () {
+        document.getElementById('qaytarish_taqsimot_id').value = '';
+        document.getElementById('qaytarish_tiklash_qurilma_id').value = '';
+        document.getElementById('qaytarish_qurilma_info').classList.add('hidden');
+        updateTarixForm();
+    }
+);
+// Hisobdan chiqarish: inventar raqami bo'yicha qidiruv (barcha qurilmalar)
+initAutocomplete(
+    'hisob_qurilma_input', 'hisob_qurilma_ac', API_QURILMALAR_FAOL, 'inventar',
+    function (q) { return '<strong>' + q.inventar + '</strong> &mdash; ' + q.turi + ' ' + q.modeli + ' <em>(' + statusLabel(q.status) + ')</em>'; },
+    function (q) {
+        document.getElementById('hisob_qurilma_id').value = q.id;
+        var info = document.getElementById('hisob_qurilma_info');
+        info.innerHTML =
+            '<div class="ac-info-row"><span>' + t('Turi:') + '</span> ' + q.turi + '</div>' +
+            '<div class="ac-info-row"><span>' + t('Modeli:') + '</span> ' + q.modeli + '</div>' +
+            '<div class="ac-info-row"><span>' + t('Seria raqami:') + '</span> ' + q.seria + '</div>' +
+            '<div class="ac-info-row"><span>' + t('Status:') + '</span> ' + statusLabel(q.status) + '</div>';
+        info.classList.remove('hidden');
+        updateTarixForm();
+    },
+    function () {
+        document.getElementById('hisob_qurilma_id').value = '';
+        document.getElementById('hisob_qurilma_info').classList.add('hidden');
+        updateTarixForm();
+    }
+);
+// Tahrirlash: Qurilma (inventar raqami bo'yicha qidiruv)
+initAutocomplete(
+    'edit_qurilma_input', 'edit_qurilma_ac', API_QURILMALAR, 'inventar',
+    function (q) { return '<strong>' + q.inventar + '</strong> &mdash; ' + q.turi + ' ' + q.modeli + ' <em>(' + statusLabel(q.status) + ')</em>'; },
+    function (q) {
+        document.getElementById('edit_qurilma_id').value = q.id;
+        // Status dropdown'ni tanlangan qurilmaning joriy statusiga moslashtirish
+        var statusSel = document.getElementById('edit-status');
+        if (statusSel && q.status) statusSel.value = q.status;
+        var info = document.getElementById('edit_qurilma_info');
+        info.innerHTML =
+            '<div class="ac-info-row"><span>' + t('Turi:') + '</span> ' + q.turi + '</div>' +
+            '<div class="ac-info-row"><span>' + t('Modeli:') + '</span> ' + q.modeli + '</div>' +
+            '<div class="ac-info-row"><span>' + t('Seria raqami:') + '</span> ' + q.seria + '</div>';
+        info.classList.remove('hidden');
+    },
+    function () {
+        document.getElementById('edit_qurilma_id').value = '';
+        document.getElementById('edit_qurilma_info').classList.add('hidden');
+    }
+);
+// Tahrirlash: Xodim (tabel raqami bo'yicha qidiruv + ma'lumotlarni avtomatik to'ldirish)
+initAutocomplete(
+    'edit_xodim_input', 'edit_xodim_ac', API_XODIMLAR, 'tabel',
+    function (x) { return '<strong>' + x.tabel + '</strong> &mdash; ' + x.ism; },
+    function (x) {
+        document.getElementById('edit_xodim_id').value = x.id;
+        var xinfo = document.getElementById('edit_xodim_info');
+        xinfo.innerHTML =
+            '<div class="ac-info-row"><span>' + t('Ism:') + '</span> ' + x.ism + '</div>' +
+            '<div class="ac-info-row"><span>' + t("Bo'lim nomi:") + '</span> ' + x.bonim + '</div>' +
+            '<div class="ac-info-row"><span>' + t("Bo'lim kodi:") + '</span> ' + x.bokod + '</div>';
+        xinfo.classList.remove('hidden');
+    },
+    function () {
+        document.getElementById('edit_xodim_id').value = '';
+        document.getElementById('edit_xodim_info').classList.add('hidden');
+    }
+);
+function openTarixModal() {
+    updateTarixForm();
+    document.getElementById('tarix-modal').classList.remove('hidden');
+}
+function updateTarixForm() {
+    var amal = document.getElementById('tarix-amal').value;
+    var map = { berish: 'group-berish', qaytarish: 'group-qaytarish', hisob: 'group-hisob' };
+    for (var key in map) {
+        var g = document.getElementById(map[key]);
+        if (!g) continue;
+        var active = (key === amal);
+        g.classList.toggle('hidden', !active);
+        g.querySelectorAll('select, input, textarea').forEach(function (elm) {
+            elm.disabled = !active;
+        });
+    }
+    var form = document.getElementById('tarix-form');
+    if (amal === 'berish') {
+        form.action = '/taqsimot/berish';
+    } else if (amal === 'qaytarish') {
+        var tid = document.getElementById('qaytarish_taqsimot_id').value;
+        var tqid = document.getElementById('qaytarish_tiklash_qurilma_id').value;
+        form.action = tid ? '/taqsimot/' + tid + '/qaytarish'
+            : (tqid ? '/qurilmalar/' + tqid + '/tiklash' : '');
+    } else if (amal === 'hisob') {
+        var qid = document.getElementById('hisob_qurilma_id').value;
+        form.action = qid ? '/qurilmalar/' + qid + '/hisobdan_chiqarish' : '';
+    }
+}
+document.getElementById('tarix-amal').addEventListener('change', updateTarixForm);
+// Agar action belgilanmagan bo'lsa yoki majburiy maydonlar to'ldirilmagan bo'lsa, yubormaslik
+document.getElementById('tarix-form').addEventListener('submit', function (e) {
+    var amal = document.getElementById('tarix-amal').value;
+    if (amal === 'berish') {
+        if (!document.getElementById('berish_qurilma_id').value) {
+            e.preventDefault();
+            alert(t('Iltimos, qurilmani tanlang (inventar raqamini yozing).'));
+            return;
+        }
+        if (!document.getElementById('berish_xodim_id').value) {
+            e.preventDefault();
+            alert(t('Iltimos, xodimni tanlang (tabel raqamini yozing).'));
+            return;
+        }
+    }
+    if (amal === 'qaytarish' && !document.getElementById('qaytarish_taqsimot_id').value
+            && !document.getElementById('qaytarish_tiklash_qurilma_id').value) {
+        e.preventDefault();
+        alert(t('Iltimos, qurilmani tanlang (inventar raqamini yozing).'));
+        return;
+    }
+    if (amal === 'hisob' && !document.getElementById('hisob_qurilma_id').value) {
+        e.preventDefault();
+        alert(t('Iltimos, qurilmani tanlang (inventar raqamini yozing).'));
+        return;
+    }
+    if (!this.action || this.action === window.location.href) {
+        e.preventDefault();
+        alert(t('Iltimos, amal va mos qurilma/taqsimotni tanlang.'));
+    }
+});
+// Tahrirlash formasi: majburiy maydonlarni tekshirish
+document.getElementById('tarix-edit-form').addEventListener('submit', function (e) {
+    if (!document.getElementById('edit_qurilma_id').value) {
+        e.preventDefault();
+        alert(t('Iltimos, qurilmani tanlang (inventar raqamini yozing).'));
+        return;
+    }
+    if (!document.getElementById('edit_xodim_id').value && document.getElementById('edit-allow-no-xodim').value !== '1') {
+        e.preventDefault();
+        alert(t('Iltimos, xodimni tanlang (tabel raqamini yozing).'));
+        return;
+    }
+    if (!document.getElementById('edit-vaqt').value) {
+        e.preventDefault();
+        alert(t('Iltimos, vaqtni belgilang.'));
+    }
+});
+function openEditModal(btn) {
+    var id = btn.dataset.id;
+    var b = btn.dataset;
+    var d = {
+        qurilma_id: b.qurilmaId, inventar: b.inventar, q_turi: b.qTuri, q_modeli: b.qModeli,
+        q_seria: b.qSeria, q_status: b.qStatus, xodim_id: b.xodimId, tabel: b.tabel,
+        ism: b.ism, bonim: b.bonim, bokod: b.bokod, vaqt: b.vaqt, izoh: b.izoh
+    };
+    if (!d.qurilma_id) { alert(t("Ma'lumot topilmadi")); return; }
+    document.getElementById('edit-taqsimot-id').value = id;
+    // Hisobdan chiqarish yozuvi (xodimsiz) bo'lsa, xodimni ixtiyoriy qilamiz
+    document.getElementById('edit-allow-no-xodim').value = d.xodim_id ? '0' : '1';
+    // Qurilma
+    document.getElementById('edit_qurilma_input').value = d.inventar;
+    document.getElementById('edit_qurilma_id').value = d.qurilma_id;
+    var qinfo = document.getElementById('edit_qurilma_info');
+    qinfo.innerHTML =
+        '<div class="ac-info-row"><span>' + t('Turi:') + '</span> ' + d.q_turi + '</div>' +
+        '<div class="ac-info-row"><span>' + t('Modeli:') + '</span> ' + d.q_modeli + '</div>' +
+        '<div class="ac-info-row"><span>' + t('Seria raqami:') + '</span> ' + d.q_seria + '</div>';
+    qinfo.classList.remove('hidden');
+    // Xodim
+    if (d.xodim_id) {
+        document.getElementById('edit_xodim_input').value = d.tabel;
+        document.getElementById('edit_xodim_id').value = d.xodim_id;
+        var xinfo = document.getElementById('edit_xodim_info');
+        xinfo.innerHTML =
+            '<div class="ac-info-row"><span>' + t('Ism:') + '</span> ' + d.ism + '</div>' +
+            '<div class="ac-info-row"><span>' + t("Bo'lim nomi:") + '</span> ' + d.bonim + '</div>' +
+            '<div class="ac-info-row"><span>' + t("Bo'lim kodi:") + '</span> ' + d.bokod + '</div>';
+        xinfo.classList.remove('hidden');
+    } else {
+        document.getElementById('edit_xodim_input').value = '';
+        document.getElementById('edit_xodim_id').value = '';
+        document.getElementById('edit_xodim_info').classList.add('hidden');
+    }
+    // Vaqt / Izoh
+    document.getElementById('edit-vaqt').value = d.vaqt;
+    document.getElementById('edit-izoh').value = d.izoh || '';
+    // Status: qurilmaning joriy statusini ko'rsatish
+    document.getElementById('edit-status').value = d.q_status || 'qaytarilgan';
+    var form = document.getElementById('tarix-edit-form');
+    form.action = '/taqsimot/' + id + '/edit';
+    document.getElementById('tarix-edit-modal').classList.remove('hidden');
+}
+function deleteTarix(btn) {
+    var id = btn.dataset.id;
+    if (!confirm(t("Bu tarix yozuvini o'chirishni tasdiqlaysizmi?"))) return;
+    var form = document.createElement('form');
+    form.method = 'post';
+    form.action = '/taqsimot/' + id + '/delete';
+    var next = document.createElement('input');
+    next.type = 'hidden';
+    next.name = 'next';
+    next.value = '/taqsimot/tarix';
+    form.appendChild(next);
+    document.body.appendChild(form);
+    form.submit();
+}
+function closeModal(id) {
+    document.getElementById(id).classList.add('hidden');
+}
+// Modal ortiga (overlay) bosilsa yopish
+document.querySelectorAll('.modal').forEach(m => {
+    m.addEventListener('click', e => { if (e.target === m) m.classList.add('hidden'); });
+});
+// Esc tugmasi bilan yopish
+document.addEventListener('keydown', e => {
+    if (e.key === 'Escape') document.querySelectorAll('.modal').forEach(m => m.classList.add('hidden'));
+});
+// ?q= parametri bo'lsa, Inventar raqami ustuni filtrini avtomatik to'ldirish (status sahifasidan "Tarix" tugmasi orqali)
+(function () {
+    var params = new URLSearchParams(window.location.search);
+    var q = params.get('q');
+    if (q) {
+        var filters = document.querySelectorAll('#table-tarix thead .col-filter');
+        // Server birinchi sahifani allaqachon filtrlangan holda qaytaradi — faqat maydonni to'ldiramiz
+        if (filters.length > 0 && !filters[0].value) {
+            filters[0].value = q;
+        }
+    }
+})();
+</script>
+{% endblock %}

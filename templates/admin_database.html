@@ -1,0 +1,46 @@
+{% extends "base.html" %}
+{% block title %}{{ _("Ma'lumotlar bazasi") }} - {{ _("Admin panel") }}{% endblock %}
+{% block footer %}{% endblock %}
+{% block content %}
+<div class="page-header">
+    <h1 class="page-title">{{ _("Ma'lumotlar bazasi") }}</h1>
+    <div class="header-actions">
+        <a href="/admin" class="btn btn-secondary">{{ icon('arrow-left') }}{{ _("Admin panel") }}</a>
+        <a href="/admin/database/sql" class="btn btn-primary">{{ icon('zap') }}{{ _("SQL so'rov") }}</a>
+    </div>
+</div>
+
+{% if msg %}
+<div class="alert {{ 'alert-error' if request.query_params.get('kind') == 'error' else 'alert-success' }}">{{ _(msg) }}</div>
+{% endif %}
+
+<div class="card">
+    <h2>{{ _("Jadvallar") }}</h2>
+    <p class="db-hint">{{ _("Bazadagi barcha jadvallar. Jadvalni ochish uchun nomini yoki \"Ko'rish\" tugmasini bosing.") }}</p>
+    <div class="table-wrapper">
+    <table class="table table-sm">
+        <thead>
+            <tr>
+                <th>{{ _("Jadval") }}</th>
+                <th>{{ _("Qatorlar") }}</th>
+                <th>{{ _("Ustunlar") }}</th>
+                <th>{{ _("Amallar") }}</th>
+            </tr>
+        </thead>
+        <tbody>
+            {% for t in tables %}
+            <tr>
+                <td><a href="/admin/database/table/{{ t.name }}" class="db-table-link">{{ icon('table') }}<strong>{{ t.name }}</strong></a></td>
+                <td>{{ t.count }}</td>
+                <td>{{ t.columns }}</td>
+                <td class="actions-cell">
+                    <a href="/admin/database/table/{{ t.name }}" class="btn btn-sm btn-primary" title="{{ _("Ko'rish") }}" aria-label="{{ _("Ko'rish") }}">{{ icon('eye') }}</a>
+                    <a href="/admin/database/table/{{ t.name }}/structure" class="btn btn-sm btn-warning" title="{{ _('Struktura') }}" aria-label="{{ _('Struktura') }}">{{ icon('table') }}</a>
+                </td>
+            </tr>
+            {% endfor %}
+        </tbody>
+    </table>
+    </div>
+</div>
+{% endblock %}
