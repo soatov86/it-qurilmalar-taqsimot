@@ -260,6 +260,14 @@ def _hajm(n) -> str:
 templates.env.filters["hajm"] = _hajm
 
 
+def _wbr(s) -> Markup:
+    """Uzun nomni "_" dan keyin bo'linadigan qilish (matn ekranlanadi, faqat <wbr> qo'shiladi)."""
+    return Markup.escape(s or "").replace("_", Markup("_<wbr>"))
+
+
+templates.env.filters["wbr"] = _wbr
+
+
 def _operator_label(record):
     """So'nggi amalni bajargan foydalanuvchi (updated_by, yo'q bo'lsa created_by)."""
     user = None
