@@ -1587,7 +1587,9 @@ def _is_local_url(url: str) -> bool:
 def _qr_svg(data: str) -> Markup:
     """QR kod (SVG, o'lchami CSS bilan beriladi). Xato tuzatish darajasi M (~15%)."""
     import segno
-    svg = segno.make(data, error="m").svg_inline(border=2, omitsize=True, svgclass="qr", lineclass=None)
+    # micro=False: qisqa matn (masalan, inventar raqami) uchun segno Micro QR tanlaydi — uni ko'p telefon va
+    # skanerlar o'qimaydi, shuning uchun doim oddiy QR
+    svg = segno.make(data, error="m", micro=False).svg_inline(border=2, omitsize=True, svgclass="qr", lineclass=None)
     return Markup(svg)
 
 
@@ -1702,7 +1704,8 @@ def qurilmalar_yorliqlar(request: Request, ids: str = "", db: Session = Depends(
         items = query.limit(LIMIT).all()
     soz = crud.get_sozlamalar(db)
     base = _tizim_manzili(request, soz)
-    labels = [(q, _qr_svg(_qurilma_qr_url(base, q))) for q in items]
+    # Ikki QR: katta — tizim havolasi (telefon kartani ochadi), kichik "INV" — faqat inventar raqami (boshqa tizimlar uchun)
+    labels = [(q, _qr_svg(_qurilma_qr_url(base, q)), _qr_svg(q.inventar_raqami)) for q in items]
     return templates.TemplateResponse(
         request,
         "yorliqlar.html",

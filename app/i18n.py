@@ -926,6 +926,11 @@ _T = {
     "va yana {0} ta": ("и ещё {0}", "and {0} more"),
     "Yig'ish": ("Свернуть", "Collapse"),
     "Ochish": ("Развернуть", "Expand"),
+    "INV QR (inventar raqami)": ("INV QR (инвентарный номер)", "INV QR (inventory number)"),
+    "Kichik QR ichida faqat inventar raqami bo'ladi — boshqa tizimlar va skanerlar uchun": (
+        "В маленьком QR только инвентарный номер — для других систем и сканеров",
+        "The small QR holds only the inventory number, for other systems and scanners"),
+    "Faqat inventar raqami": ("Только инвентарный номер", "Inventory number only"),
     "Tanlangan:": ("Выбрано:", "Selected:"),
     "ko'rsatilmoqda: {0}": ("показано: {0}", "shown: {0}"),
     "Hech kim topilmadi": ("Никто не найден", "Nobody found"),

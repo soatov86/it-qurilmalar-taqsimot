@@ -116,6 +116,10 @@ check("4e. Kirmagan foydalanuvchi sozlamalarni ocha olmaydi", r.status_code == 3
 r = admin.get(BASE + f"/qurilmalar/yorliqlar?ids={qid}")
 check("5a. Bitta yorliq", r.status_code == 200 and r.text.count('class="label"') == 1 and "<svg" in r.text)
 check("5b. Yorliqda sozlamadagi manzil (localhost ogohlantirishi yo'q)", "faqat shu kompyuterda" not in r.text and "Akt Test MChJ" in r.text)
+import re as _re
+m = _re.search(r'<div class="qr2"[^>]*><svg[^>]*viewBox="0 0 (\d+) (\d+)"', r.text)
+check("5a2. Ikkinchi 'INV' QR bor va u oddiy QR (Micro QR emas — ko'p skaner o'qimaydi)",
+      m is not None and int(m.group(1)) >= 25 and "INV" in r.text and 'id="inv-qr"' in r.text, m.groups() if m else None)
 r = admin.get(BASE + "/qurilmalar/yorliqlar?f0=" + INV)
 check("5c. Filtr bo'yicha yorliqlar", r.status_code == 200 and r.text.count('class="label"') == 1)
 r = admin.get(BASE + f"/q/{qid}")

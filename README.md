@@ -31,7 +31,9 @@ with full history, permissions, Excel export and a UI in **Uzbek, Russian and En
   any issue or return, or one act for all devices an employee holds; organization name,
   place and the IT signer are set in *Admin → Settings*; the text can be edited before printing
 - **QR labels** — print labels (3 sizes) for one device or for the whole filtered list;
-  scanning the QR code with a phone opens the device card: details, who has it now, recent history
+  scanning the large QR code with a phone opens the device card: details, who has it now, recent history.
+  A small second QR marked "INV" holds only the inventory number, for other systems (1C, accounting)
+  and scanners; it can be turned off on the labels page
 - **Custom fields** — add your own device fields in *Admin → Settings* (text, date or number:
   MAC / IP address, warranty end, price, location…); they appear as filterable table columns,
   in the device form and card, and in Excel export / import
@@ -454,7 +456,9 @@ qaytarib olish va hisobdan chiqarishni yurituvchi veb-ilova.
   akt (brauzer orqali PDF ham), yoki xodimdagi barcha qurilmalar uchun bitta akt; tashkilot nomi,
   joy va IT tomondan imzolovchi *Admin → Sozlamalar* da beriladi; chop etishdan oldin matnni tahrirlash mumkin
 - **QR yorliqlar** — bitta qurilma yoki filtrlangan butun ro'yxat uchun yorliqlar (3 xil o'lcham);
-  telefonda QR skanerlansa, qurilma kartasi ochiladi: ma'lumotlari, hozir kimda, so'nggi harakatlar
+  telefonda katta QR skanerlansa, qurilma kartasi ochiladi: ma'lumotlari, hozir kimda, so'nggi harakatlar.
+  "INV" belgili kichik ikkinchi QR'da faqat inventar raqami bor — boshqa tizimlar (1C, buxgalteriya) va
+  skanerlar uchun; yorliqlar sahifasida o'chirib qo'yish mumkin
 - **Qo'shimcha maydonlar** — *Admin → Sozlamalar* da qurilmalar uchun o'z maydonlaringiz (matn, sana
   yoki son: MAC / IP manzil, kafolat muddati, narxi, joylashuvi…); ular jadvalda filtrli ustun,
   formada, qurilma kartasida va Excel eksport / importda chiqadi

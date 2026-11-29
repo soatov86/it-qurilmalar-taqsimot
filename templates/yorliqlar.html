@@ -39,6 +39,19 @@
     .label .inv { font-weight: bold; font-size: var(--inv); margin: .6mm 0; overflow-wrap: anywhere; }
     .label .model { overflow: hidden; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; }
     .label .sn { color: #374151; overflow-wrap: anywhere; }
+    /* Ikkinchi (kichik) QR — faqat inventar raqami; matn ustunining pastki qatorida, ostida "INV" */
+    body { --q2: 15mm; }
+    body.size-s { --q2: 11mm; }
+    body.size-l { --q2: 20mm; }
+    .label .txt { flex: 1; }
+    .label .row { display: flex; gap: 1mm; align-items: flex-end; min-width: 0; }
+    .label .meta { flex: 1; min-width: 0; }
+    .label .qr2 { flex-shrink: 0; width: var(--q2); display: flex; flex-direction: column; align-items: center; }
+    .label .qr2 svg { display: block; width: var(--q2); height: var(--q2); }
+    .label .qr2 span { font-size: calc(var(--fs) * .75); font-weight: bold; letter-spacing: .5px; margin-top: -.3mm; }
+    body:not(.no-inv) .label .inv { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; overflow-wrap: normal; }
+    body.no-inv .label .qr2 { display: none; }
+    .toolbar label { display: inline-flex; align-items: center; gap: 6px; cursor: pointer; margin-left: 6px; }
     .empty { padding: 40px; text-align: center; font: 15px system-ui, sans-serif; color: #6b7280; width: 100%; }
     @media print {
         html { background: #fff; }
@@ -55,6 +68,7 @@
     <button type="button" data-size="s">{{ _("Kichik") }} 50×26</button>
     <button type="button" data-size="m">{{ _("O'rta") }} 70×36</button>
     <button type="button" data-size="l">{{ _("Katta") }} 100×50</button>
+    <label title="{{ _("Kichik QR ichida faqat inventar raqami bo'ladi — boshqa tizimlar va skanerlar uchun") }}"><input type="checkbox" id="inv-qr"> {{ _("INV QR (inventar raqami)") }}</label>
     <span class="count">{{ _("{0} ta yorliq", labels|length) }}</span>
 </div>
 {% if local_warn %}
@@ -68,14 +82,19 @@
 {% endif %}
 
 <div class="page">
-    {% for q, svg in labels %}
+    {% for q, svg, svg_inv in labels %}
     <div class="label">
         <div class="qr">{{ svg }}</div>
         <div class="txt">
             {% if soz.org_nomi %}<div class="org">{{ soz.org_nomi }}</div>{% endif %}
             <div class="inv">{{ q.inventar_raqami }}</div>
-            <div class="model">{{ q.turi }} {{ q.modeli }}</div>
-            <div class="sn">S/N: {{ q.seria_raqami }}</div>
+            <div class="row">
+                <div class="meta">
+                    <div class="model">{{ q.turi }} {{ q.modeli }}</div>
+                    <div class="sn">S/N: {{ q.seria_raqami }}</div>
+                </div>
+                <div class="qr2" title="{{ _('Faqat inventar raqami') }}">{{ svg_inv }}<span>INV</span></div>
+            </div>
         </div>
     </div>
     {% else %}
@@ -86,7 +105,8 @@
 (function () {
     var KEY = 'labelSize';
     function set(s) {
-        document.body.className = 'size-' + s;
+        document.body.classList.remove('size-s', 'size-m', 'size-l');
+        document.body.classList.add('size-' + s);
         document.querySelectorAll('[data-size]').forEach(function (b) { b.classList.toggle('on', b.dataset.size === s); });
         try { localStorage.setItem(KEY, s); } catch (e) {}
     }
@@ -94,6 +114,16 @@
     var saved = 'm';
     try { saved = localStorage.getItem(KEY) || 'm'; } catch (e) {}
     set(/^[sml]$/.test(saved) ? saved : 'm');
+    // INV QR (standart: yoqilgan), tanlov eslab qolinadi
+    var inv = document.getElementById('inv-qr'), on = true;
+    try { on = localStorage.getItem('labelInvQr') !== '0'; } catch (e) {}
+    function setInv(v) {
+        inv.checked = v;
+        document.body.classList.toggle('no-inv', !v);
+        try { localStorage.setItem('labelInvQr', v ? '1' : '0'); } catch (e) {}
+    }
+    inv.addEventListener('change', function () { setInv(inv.checked); });
+    setInv(on);
 })();
 </script>
 </body>
