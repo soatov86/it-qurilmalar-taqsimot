@@ -524,7 +524,9 @@ html.sb-collapsed .sidebar-collapse .sc-pin { display: grid; }
     gap: 10px;
     margin-bottom: 8px;
 }
-.card-head h2 { margin-bottom: 0; }
+.card-head h2 { margin-bottom: 0; flex-shrink: 0; }
+.card-head small { min-width: 0; text-align: right; }
+.settings-form .card-head small { text-align: left; }
 .card-head small { color: var(--muted); font-size: 0.8rem; }
 
 /* Jadval kartochkasi — ichki padding'siz, jadval chetga tegadi */
@@ -549,6 +551,8 @@ html.sb-collapsed .sidebar-collapse .sc-pin { display: grid; }
 }
 .card:has(> .table-wrapper) > h2,
 .card:has(> .table-data) > h2 { padding-top: 10px; }
+.card:has(> .table-wrapper) > .card-head { padding: 10px 14px 0; }
+.card:has(> .table-wrapper) > .form-hint { padding: 0 14px 12px; }
 
 /* ===== Statistika kartochkalari ===== */
 .stats-grid {
@@ -1502,7 +1506,7 @@ td.inline-form { display: table-cell; }
 
 /* ===== LDAP sozlamalari ===== */
 .check-label { display: flex !important; align-items: center; gap: 8px; font-weight: 500; cursor: pointer; text-transform: none; letter-spacing: 0; }
-.check-label input[type="checkbox"] { width: 16px; height: 16px; margin: 0; accent-color: var(--primary); }
+.check-label input[type="checkbox"] { width: 16px; height: 16px; min-height: 0; padding: 0; margin: 0; flex: none; box-shadow: none; accent-color: var(--primary); }
 .check-label.small { font-size: 0.8rem; margin-top: 6px; color: var(--muted); }
 .check-list { gap: 6px; }
 .db-label { font-size: 0.8rem; font-weight: 500; color: var(--muted); margin-left: 8px; }
