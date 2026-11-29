@@ -1,0 +1,89 @@
+# Tayyor Docker image: ghcr.io/<owner>/<repo>
+#   - main'dagi CI muvaffaqiyatli tugagach:  :latest va :sha-<qisqa>
+#   - v1.2.3 tegi qo'yilganda:               :1.2.3, :1.2 va :latest
+# Image amd64 va arm64 (masalan, Raspberry Pi, ARM serverlar) uchun quriladi.
+name: Docker image
+
+on:
+  workflow_run:
+    workflows: [CI]
+    types: [completed]
+    branches: [main]
+  push:
+    tags: ["v*.*.*"]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  packages: write
+
+concurrency:
+  group: docker-publish-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  publish:
+    # workflow_run: faqat CI muvaffaqiyatli bo'lsa va push'dan kelgan bo'lsa
+    if: >
+      github.event_name != 'workflow_run' ||
+      (github.event.workflow_run.conclusion == 'success' && github.event.workflow_run.event == 'push')
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          # workflow_run'da aynan CI tekshirgan commit olinadi
+          ref: ${{ github.event.workflow_run.head_sha || github.sha }}
+
+      - name: Image name (lowercase)
+        id: name
+        run: echo "image=ghcr.io/${GITHUB_REPOSITORY,,}" >> "$GITHUB_OUTPUT"
+
+      - uses: docker/setup-qemu-action@v3
+      - uses: docker/setup-buildx-action@v3
+
+      - uses: docker/login-action@v3
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Tags and labels
+        id: meta
+        uses: docker/metadata-action@v5
+        with:
+          images: ${{ steps.name.outputs.image }}
+          tags: |
+            type=raw,value=latest
+            type=sha,prefix=sha-,format=short
+            type=semver,pattern={{version}}
+            type=semver,pattern={{major}}.{{minor}}
+          labels: |
+            org.opencontainers.image.title=IT Qurilmalar Taqsimot Tizimi
+            org.opencontainers.image.description=IT equipment distribution system (FastAPI + SQLite)
+            org.opencontainers.image.licenses=MIT
+
+      - name: Build and push (amd64 + arm64)
+        id: build
+        uses: docker/build-push-action@v6
+        with:
+          context: .
+          platforms: linux/amd64,linux/arm64
+          push: true
+          tags: ${{ steps.meta.outputs.tags }}
+          labels: ${{ steps.meta.outputs.labels }}
+          cache-from: type=gha
+          cache-to: type=gha,mode=max
+
+      - name: Smoke test of the pushed image
+        env:
+          REF: ${{ steps.name.outputs.image }}@${{ steps.build.outputs.digest }}
+        run: |
+          docker run -d --name smoke -p 8000:8000 -e ADMIN_PASSWORD=smoke-pass "$REF"
+          for i in $(seq 1 60); do
+            curl -sf http://127.0.0.1:8000/login > /dev/null && break
+            sleep 2
+          done
+          curl -sf http://127.0.0.1:8000/login | grep -q "Xush kelibsiz"
+          test "$(curl -s -o /dev/null -w '%{http_code}' -d 'login=admin&password=smoke-pass' http://127.0.0.1:8000/login)" = "302"
+          docker logs smoke
+          echo "Published: ${{ steps.meta.outputs.tags }}" | tr '\n' ' '

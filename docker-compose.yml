@@ -1,15 +1,20 @@
 # IT Qurilmalar Taqsimot Tizimi — Docker Compose (HTTP, 8000-port)
 #
-#   docker compose up -d --build      -> http://localhost:8000  (admin / admin)
+# Tayyor image bilan (build kerak emas):
+#   docker compose pull && docker compose up -d     -> http://localhost:8000  (admin / admin)
+# Manba koddan o'zingiz qurish:
+#   docker compose up -d --build
+#
 #   docker compose logs -f            -> loglar
 #   docker compose down               -> to'xtatish (ma'lumotlar it_data volume'da qoladi)
+#   yangilash: docker compose pull && docker compose up -d
 #
 # HTTPS (443-port) uchun:
-#   docker compose -f docker-compose.yml -f docker-compose.https.yml up -d --build
+#   docker compose -f docker-compose.yml -f docker-compose.https.yml up -d
 services:
   app:
+    image: ${IMAGE:-ghcr.io/soatov86/it-qurilmalar-taqsimot:latest}
     build: .
-    image: it-qurilmalar:latest
     container_name: it-qurilmalar
     restart: unless-stopped
     ports:

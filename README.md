@@ -167,17 +167,34 @@ Step-by-step instructions for each distribution: <https://docs.docker.com/engine
 
 </details>
 
+**Ready-made image** (no download of the source, no build) — `ghcr.io/soatov86/it-qurilmalar-taqsimot`,
+for `linux/amd64` and `linux/arm64`, rebuilt after every successful CI run on `main`:
+
+```bash
+docker run -d --name it-qurilmalar --restart unless-stopped \
+  -p 8000:8000 -v it_data:/data -e ADMIN_PASSWORD=change-me \
+  ghcr.io/soatov86/it-qurilmalar-taqsimot:latest      # http://localhost:8000
+```
+
+Update later: `docker pull ghcr.io/soatov86/it-qurilmalar-taqsimot:latest`, then remove and start the
+container again with the same command — the data stays in the `it_data` volume.
+
+**With Docker Compose** (from a clone of this repository):
+
 ```bash
 git clone https://github.com/soatov86/it-qurilmalar-taqsimot.git
 cd it-qurilmalar-taqsimot
-docker compose up -d --build                 # http://localhost:8000  (admin / admin)
+docker compose pull && docker compose up -d   # ready-made image, http://localhost:8000 (admin / admin)
+docker compose up -d --build                  # or build it yourself from the source
 ```
 
 HTTPS on port 443 (port 80 redirects to HTTPS; a self-signed certificate is generated in the volume):
 
 ```bash
-docker compose -f docker-compose.yml -f docker-compose.https.yml up -d --build
+docker compose -f docker-compose.yml -f docker-compose.https.yml up -d
 ```
+
+Image tags: `latest` (newest `main`), `sha-<commit>`, and `1.2.3` / `1.2` for release tags `v1.2.3`.
 
 - Data (database, session key, certificates) lives in the `it_data` volume (`/data` in the
   container) and survives `docker compose down` and image rebuilds. Backup:
@@ -187,7 +204,8 @@ docker compose -f docker-compose.yml -f docker-compose.https.yml up -d --build
   self-signed certificate, e.g. `SSL_HOSTS=192.168.1.10`.
 - Real certificate: put `server.crt` / `server.key` into `./certs` and uncomment the `SSL_CERT`,
   `SSL_KEY` and `volumes` lines in `docker-compose.https.yml`.
-- Logs: `docker compose logs -f` · stop: `docker compose down` · update: `git pull` then the `up` command again.
+- Logs: `docker compose logs -f` · stop: `docker compose down` · update: `docker compose pull && docker compose up -d`
+  (or `git pull` and `docker compose up -d --build` when building yourself).
 - The container runs as a non-root user and has a health check (`docker ps` shows `healthy`).
 
 ### Active Directory / LDAP sign-in
@@ -351,10 +369,22 @@ Linux'da 443-portni root'siz ochish uchun xizmat sifatida ishga tushiring yoki b
 
 **Docker:** (Docker Compose v2.24+ kerak)
 
+Tayyor image (manba kodni yuklab olish va build shart emas) — `ghcr.io/soatov86/it-qurilmalar-taqsimot`
+(amd64 va arm64), `main` dagi har bir muvaffaqiyatli CI'dan keyin yangilanadi:
+
 ```bash
-docker compose up -d --build                                                     # http://localhost:8000
-docker compose -f docker-compose.yml -f docker-compose.https.yml up -d --build   # https, 443-port (80 -> 443)
+docker run -d --name it-qurilmalar --restart unless-stopped -p 8000:8000 -v it_data:/data -e ADMIN_PASSWORD=yangi-parol ghcr.io/soatov86/it-qurilmalar-taqsimot:latest
 ```
+
+Repozitoriy nusxasi bilan (Docker Compose):
+
+```bash
+docker compose pull && docker compose up -d                                   # tayyor image, http://localhost:8000
+docker compose up -d --build                                                  # yoki manba koddan o'zingiz qurish
+docker compose -f docker-compose.yml -f docker-compose.https.yml up -d        # https, 443-port (80 -> 443)
+```
+
+Yangilash: `docker compose pull && docker compose up -d` (ma'lumotlar `it_data` volume'da qoladi).
 
 Baza, sessiya kaliti va sertifikatlar `it_data` volume'ida (`/data`) saqlanadi — `docker compose down`
 va qayta build'da yo'qolmaydi. Zaxira nusxa: `docker compose cp app:/data/it_hisobot.db ./backup.db`.
