@@ -58,4 +58,87 @@
         </div>
     </form>
 </div>
+
+<!-- Logotip -->
+<div class="card settings-form" id="logo">
+    <div class="card-head"><h2>{{ _("Logotip") }}</h2><small>{{ _("Yon panel, kirish sahifasi va dalolatnomada ko'rsatiladi. PNG, JPG, WEBP yoki GIF, 1 MB gacha.") }}</small></div>
+    <div class="logo-row">
+        <div class="logo-preview">
+            {% if logo_url %}<img src="{{ logo_url }}" alt="{{ _('Logotip') }}">{% else %}<span>{{ _("Logotip yo'q") }}</span>{% endif %}
+        </div>
+        <form method="post" action="/admin/sozlamalar/logo" enctype="multipart/form-data" class="logo-form">
+            <input type="file" name="fayl" accept="image/png,image/jpeg,image/webp,image/gif" required>
+            <button type="submit" class="btn btn-primary">{{ icon('upload') }}{{ _("Yuklash") }}</button>
+        </form>
+        {% if logo_url %}
+        <form method="post" action="/admin/sozlamalar/logo/delete" onsubmit="return confirm(t('Logotipni o\'chirishni tasdiqlaysizmi?'))">
+            <button type="submit" class="btn btn-danger">{{ icon('trash') }}{{ _("O'chirish") }}</button>
+        </form>
+        {% endif %}
+    </div>
+</div>
+
+<!-- Qurilma turlari -->
+<div class="card settings-form" id="turlar">
+    <div class="card-head"><h2>{{ _("Qurilma turlari") }}</h2><small>{{ _("Nomini o'zgartirish barcha qurilmalarga qo'llanadi. Boshqa mavjud tur nomini yozsangiz, ikkalasi birlashadi.") }}</small></div>
+    <div class="table-wrapper">
+    <table class="table">
+        <thead><tr><th>{{ _("Turi") }}</th><th>{{ _("Qurilmalar soni") }}</th><th>{{ _("Yangi nom") }}</th></tr></thead>
+        <tbody>
+            {% for turi, soni in turlar %}
+            <tr>
+                <td><strong>{{ turi }}</strong></td>
+                <td>{{ soni }}</td>
+                <td>
+                    <form method="post" action="/admin/turlar/rename" class="inline-form"
+                          onsubmit="return confirm(t('{0} ta qurilmaning turi o\'zgartiriladi. Davom etasizmi?', '{{ soni }}'))">
+                        <input type="hidden" name="eski" value="{{ turi }}">
+                        <input type="text" name="yangi" value="{{ turi }}" maxlength="50" required>
+                        <button type="submit" class="btn btn-sm btn-secondary" title="{{ _('Saqlash') }}" aria-label="{{ _('Saqlash') }}">{{ icon('save') }}</button>
+                    </form>
+                </td>
+            </tr>
+            {% else %}
+            <tr><td colspan="3" class="empty-text">{{ _("Hozircha qurilmalar yo'q") }}</td></tr>
+            {% endfor %}
+        </tbody>
+    </table>
+    </div>
+</div>
+
+<!-- Qo'shimcha maydonlar -->
+<div class="card settings-form" id="maydonlar">
+    <div class="card-head"><h2>{{ _("Qo'shimcha maydonlar") }}</h2><small>{{ _("Qurilmalar uchun o'zingizning maydonlaringiz: masalan MAC manzil, IP manzil, kafolat muddati, narxi, joylashuvi. Ular jadvalda, formada, qurilma kartasida va Excel'da chiqadi.") }}</small></div>
+    <div class="table-wrapper">
+    <table class="table">
+        <thead><tr><th>{{ _("Nomi") }}</th><th>{{ _("Turi") }}</th><th>{{ _("Tartib") }}</th><th>{{ _("Amallar") }}</th></tr></thead>
+        <tbody>
+            {% for m in maydonlar %}
+            <tr>
+                <td class="inline-form"><input type="text" name="nomi" form="mf-{{ m.id }}" value="{{ m.nomi }}" maxlength="100" required aria-label="{{ _('Nomi') }}"></td>
+                <td><span class="badge badge-user">{{ _(maydon_turlari[m.turi]) }}</span></td>
+                <td class="inline-form"><input type="number" name="tartib" form="mf-{{ m.id }}" value="{{ m.tartib }}" class="input-narrow" aria-label="{{ _('Tartib') }}"></td>
+                <td class="actions-cell">
+                    <form method="post" action="/admin/maydonlar/{{ m.id }}/update" id="mf-{{ m.id }}" hidden></form>
+                    <button type="submit" form="mf-{{ m.id }}" class="btn btn-sm btn-warning" title="{{ _('Saqlash') }}" aria-label="{{ _('Saqlash') }}">{{ icon('save') }}</button>
+                    <form method="post" action="/admin/maydonlar/{{ m.id }}/delete" class="inline-form"
+                          onsubmit="return confirm(t('"{0}" maydoni va uning barcha qiymatlari o\'chiriladi. Davom etasizmi?', {{ m.nomi | tojson | forceescape }}))">
+                        <button type="submit" class="btn btn-sm btn-danger" title="{{ _("O'chirish") }}" aria-label="{{ _("O'chirish") }}">{{ icon('trash') }}</button>
+                    </form>
+                </td>
+            </tr>
+            {% else %}
+            <tr><td colspan="4" class="empty-text">{{ _("Hozircha qo'shimcha maydonlar yo'q") }}</td></tr>
+            {% endfor %}
+        </tbody>
+    </table>
+    </div>
+    <form method="post" action="/admin/maydonlar/create" class="inline-form add-field-form">
+        <input type="text" name="nomi" maxlength="100" required placeholder="{{ _('Yangi maydon nomi (masalan: MAC manzil)') }}">
+        <select name="turi">
+            {% for k, v in maydon_turlari.items() %}<option value="{{ k }}">{{ _(v) }}</option>{% endfor %}
+        </select>
+        <button type="submit" class="btn btn-primary">{{ icon('plus') }}{{ _("Qo'shish") }}</button>
+    </form>
+</div>
 {% endblock %}

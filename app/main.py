@@ -229,6 +229,7 @@ def _icon(name: str, cls: str = "") -> Markup:
 
 
 templates.env.globals["icon"] = _icon
+templates.env.globals["maydon_qiymat"] = crud.maydon_qiymat_korinish
 
 
 # ---------- Yordamchi funksiyalar ----------
@@ -320,6 +321,8 @@ def context(request: Request, **kwargs):
     try:
         user = current_user(request, db)
         perms = crud.get_permissions_map(db, user.id) if user else {}
+        logo_row = db.get(models.Sozlama, "logo")
+        logo_url = f"/logo?v={logo_row.qiymat.rsplit('.', 1)[0][-10:]}" if logo_row and logo_row.qiymat else None
         if user and user.role == "admin":
             perms = {
                 page: {action: True for action in models.PERM_ACTIONS}
@@ -338,6 +341,7 @@ def context(request: Request, **kwargs):
         "_": make_translator(lang),
         "i18n_js": js_dict(lang),
         "device_types": models.DEVICE_TYPES,
+        "logo_url": logo_url,
         "today": date.today().isoformat(),
         "now": datetime.now().strftime("%Y-%m-%dT%H:%M:%S"),
     }
@@ -565,13 +569,30 @@ def xodim_delete(request: Request, xodim_id: int, db: Session = Depends(get_db))
 
 
 # ---------- Qurilmalar ----------
-def _qurilma_query(db: Session, translate, as_rows: bool = False):
-    """Qurilmalar ro'yxati so'rovi + ustun filtrlari (sahifa va Excel eksport uchun umumiy)."""
+def _maydon_filter(maydon: models.QurilmaMaydon):
+    """Qo'shimcha maydon ustuni bo'yicha filtr (sana — jadvaldagi dd.mm.yyyy ko'rinishida)."""
+    V, Q = models.QurilmaQiymat, models.Qurilma
+    col = V.qiymat
+    if maydon.turi == "sana":
+        col = (func.substr(V.qiymat, 9, 2) + "." + func.substr(V.qiymat, 6, 2) + "." + func.substr(V.qiymat, 1, 4))
+
+    def build(v):
+        sub = select(V.qurilma_id).where(V.maydon_id == maydon.id, col.ilike(like_pattern(v), escape="\\"))
+        return Q.id.in_(sub)
+    return build
+
+
+def _qurilma_query(db: Session, translate, as_rows: bool = False, maydonlar: list | None = None):
+    """Qurilmalar ro'yxati so'rovi + ustun filtrlari (sahifa va Excel eksport uchun umumiy).
+
+    maydonlar — qo'shimcha maydonlar: ularning filtrlari oddiy ustunlardan keyin keladi.
+    as_rows=True da oxirgi ustun — qurilma ID si (qo'shimcha qiymatlarni olish uchun).
+    """
     Q = models.Qurilma
     u_upd, u_cr = aliased(models.User), aliased(models.User)
     vaqt = func.coalesce(Q.updated_at, Q.created_at)
     operator = func.coalesce(u_upd.login, u_cr.login)
-    cols = (Q.inventar_raqami, Q.turi, Q.modeli, Q.seria_raqami, Q.berilgan_sana, Q.status, vaqt, operator)
+    cols = (Q.inventar_raqami, Q.turi, Q.modeli, Q.seria_raqami, Q.berilgan_sana, Q.status, vaqt, operator, Q.id)
     query = (
         (db.query(*cols).select_from(Q) if as_rows else db.query(Q))
         .outerjoin(u_upd, Q.updated_by == u_upd.id)
@@ -588,7 +609,7 @@ def _qurilma_query(db: Session, translate, as_rows: bool = False):
         status_filter(Q.status, models.QURILMA_STATUS_LABELS, translate),
         datetime_filter(vaqt),
         text_filter(operator),
-    ]
+    ] + [_maydon_filter(m) for m in (maydonlar or [])]
     return query, filters
 
 
@@ -597,9 +618,11 @@ def qurilmalar_page(request: Request, db: Session = Depends(get_db)):
     require_perm(request, db, "qurilmalar", "view")
     Q = models.Qurilma
     _ = make_translator(get_lang(request))
-    query, filters = _qurilma_query(db, _)
+    maydonlar = crud.get_maydonlar(db)
+    query, filters = _qurilma_query(db, _, maydonlar=maydonlar)
     pg = paginate(request, query, filters)
     qurilmalar = pg.items
+    qiymatlar = crud.qiymatlar_map(db, [q.id for q in qurilmalar])
     # Autocomplete uchun bazadagi mavjud qurilma turlari
     turlar = [r[0] for r in db.query(Q.turi).distinct().order_by(Q.turi).all()]
     # Autocomplete uchun mavjud modellar (har bir model uchun eng so'nggi qurilma turi) — bitta so'rov
@@ -615,15 +638,32 @@ def qurilmalar_page(request: Request, db: Session = Depends(get_db)):
             request,
             qurilmalar=qurilmalar,
             pg=pg,
-            turlar_json=json.dumps(turlar, ensure_ascii=False),
+            maydonlar=maydonlar,
+            qiymatlar=qiymatlar,
+            turlar_json=json.dumps(sorted(set(turlar) | set(models.DEVICE_TYPES)), ensure_ascii=False),
             modellar_json=json.dumps(modellar, ensure_ascii=False),
             msg=request.query_params.get("msg"),
         ),
     )
 
 
+def _form_qiymatlar(form, maydonlar: list) -> dict:
+    """Formadagi m_<id> maydonlaridan qo'shimcha qiymatlar. Noto'g'ri bo'lsa ValueError (tayyor xabar)."""
+    out = {}
+    for m in maydonlar:
+        key = f"m_{m.id}"
+        if key not in form:
+            continue
+        raw = str(form.get(key) or "")
+        try:
+            out[m.id] = crud.maydon_qiymat_normalize(m, raw)
+        except ValueError as e:
+            raise ValueError(str(e).replace("{0}", m.nomi).replace("{1}", raw.strip()))
+    return out
+
+
 @app.post("/qurilmalar/create")
-def qurilma_create(
+async def qurilma_create(
     request: Request,
     turi: str = Form(...),
     modeli: str = Form(...),
@@ -633,6 +673,10 @@ def qurilma_create(
     db: Session = Depends(get_db),
 ):
     user = require_perm(request, db, "qurilmalar", "add")
+    try:
+        qiymatlar = _form_qiymatlar(await request.form(), crud.get_maydonlar(db))
+    except ValueError as e:
+        return error_redirect("/qurilmalar", e)
     # Sana bo'sh yoki noto'g'ri bo'lsa — bugungi sana
     try:
         sana = date.fromisoformat(berilgan_sana.strip()) if berilgan_sana.strip() else date.today()
@@ -646,14 +690,14 @@ def qurilma_create(
             inventar_raqami=inventar_raqami.strip(),
             berilgan_sana=sana,
         )
-        crud.create_qurilma(db, data, user.id)
+        crud.create_qurilma(db, data, user.id, qiymatlar=qiymatlar)
     except Exception as e:
         return error_redirect("/qurilmalar", e)
     return redirect("/qurilmalar?msg=Qurilma qo'shildi")
 
 
 @app.post("/qurilmalar/{qurilma_id}/update")
-def qurilma_update(
+async def qurilma_update(
     request: Request,
     qurilma_id: int,
     turi: str = Form(...),
@@ -667,6 +711,10 @@ def qurilma_update(
     qurilma = crud.get_qurilma(db, qurilma_id)
     if not qurilma:
         return redirect("/qurilmalar?msg=Qurilma topilmadi&kind=error")
+    try:
+        qiymatlar = _form_qiymatlar(await request.form(), crud.get_maydonlar(db))
+    except ValueError as e:
+        return error_redirect("/qurilmalar", e)
     # Sana bo'sh bo'lsa None (tozalash), noto'g'ri bo'lsa ham None
     try:
         sana = date.fromisoformat(berilgan_sana.strip()) if berilgan_sana.strip() else None
@@ -680,7 +728,7 @@ def qurilma_update(
             inventar_raqami=inventar_raqami.strip(),
             berilgan_sana=sana,
         )
-        crud.update_qurilma(db, qurilma, data, user.id)
+        crud.update_qurilma(db, qurilma, data, user.id, qiymatlar=qiymatlar)
     except Exception as e:
         return error_redirect("/qurilmalar", e)
     return redirect("/qurilmalar?msg=Qurilma yangilandi")
@@ -1190,6 +1238,7 @@ def qurilma_karta(request: Request, qurilma_id: int, db: Session = Depends(get_d
         request,
         "qurilma_karta.html",
         context(request, q=q, tarix=tarix, jami=jami, faol=faol,
+                maydonlar=crud.get_maydonlar(db), qv=crud.qiymatlar_map(db, [q.id]).get(q.id, {}),
                 qr=_qr_svg(_qurilma_qr_url(_tizim_manzili(request, crud.get_sozlamalar(db)), q))),
     )
 
@@ -1206,7 +1255,7 @@ def qurilmalar_yorliqlar(request: Request, ids: str = "", db: Session = Depends(
         items = [found[i] for i in id_list if i in found]
         jami = len(items)
     else:
-        query, filters = _qurilma_query(db, make_translator(get_lang(request)))
+        query, filters = _qurilma_query(db, make_translator(get_lang(request)), maydonlar=crud.get_maydonlar(db))
         query = _apply_column_filters(request, query, filters).order_by(None).order_by(Q.inventar_raqami)
         jami = query.count()
         items = query.limit(LIMIT).all()
@@ -1229,7 +1278,8 @@ def admin_sozlamalar(request: Request, db: Session = Depends(get_db)):
         request,
         "admin_sozlamalar.html",
         context(request, soz=crud.get_sozlamalar(db), joriy_manzil=str(request.base_url).rstrip("/"),
-                msg=request.query_params.get("msg")),
+                turlar=crud.qurilma_turlari_stat(db), maydonlar=crud.get_maydonlar(db),
+                maydon_turlari=models.MAYDON_TURLARI, msg=request.query_params.get("msg")),
     )
 
 
@@ -1237,13 +1287,158 @@ def admin_sozlamalar(request: Request, db: Session = Depends(get_db)):
 async def admin_sozlamalar_save(request: Request, db: Session = Depends(get_db)):
     require_admin(request, db)
     form = await request.form()
-    values = {k: str(form.get(k) or "") for k in models.SOZLAMA_DEFAULTS}
+    values = {k: str(form.get(k) or "") for k in models.SOZLAMA_DEFAULTS if k != "logo"}
     url = values["tizim_manzili"].strip().rstrip("/")
     if url and not re.match(r"^https?://[^\s/]+(:\d+)?(/[^\s]*)?$", url):
         return redirect("/admin/sozlamalar?msg=Tizim manzili http:// yoki https:// bilan boshlanishi kerak&kind=error")
     values["tizim_manzili"] = url
     crud.set_sozlamalar(db, values)
     return redirect("/admin/sozlamalar?msg=Sozlamalar saqlandi")
+
+
+# ---------- Logotip ----------
+_LOGO_TYPES = {b"\x89PNG\r\n\x1a\n": ("png", "image/png"), b"\xff\xd8\xff": ("jpg", "image/jpeg"),
+               b"RIFF": ("webp", "image/webp"), b"GIF8": ("gif", "image/gif")}
+_LOGO_MAX = 1024 * 1024
+
+
+def _logo_path(name: str) -> str:
+    from .database import DATA_DIR
+    return os.path.join(DATA_DIR, os.path.basename(name))
+
+
+@app.get("/logo")
+def logo(db: Session = Depends(get_db)):
+    """Tashkilot logotipi (login sahifasida ham kerak — shuning uchun ochiq)."""
+    from fastapi.responses import FileResponse, Response
+    row = db.get(models.Sozlama, "logo")
+    name = row.qiymat if row else ""
+    path = _logo_path(name) if name else ""
+    if not name or not os.path.exists(path):
+        return Response(status_code=404)
+    media = next((m for ext, m in _LOGO_TYPES.values() if name.endswith("." + ext)), "application/octet-stream")
+    return FileResponse(path, media_type=media, headers={"Cache-Control": "public, max-age=86400",
+                                                         "X-Content-Type-Options": "nosniff"})
+
+
+@app.post("/admin/sozlamalar/logo")
+async def admin_logo_upload(request: Request, fayl: UploadFile = File(None), db: Session = Depends(get_db)):
+    require_admin(request, db)
+    data = await fayl.read(_LOGO_MAX + 1) if fayl is not None else b""
+    if not data:
+        return redirect("/admin/sozlamalar?msg=Fayl tanlanmagan&kind=error")
+    if len(data) > _LOGO_MAX:
+        return redirect("/admin/sozlamalar?msg=Logotip fayli 1 MB dan katta bo'lmasligi kerak&kind=error")
+    kind = next((v for sig, v in _LOGO_TYPES.items() if data.startswith(sig)), None)
+    if kind is None or (kind[0] == "webp" and data[8:12] != b"WEBP"):
+        return redirect("/admin/sozlamalar?msg=Logotip PNG, JPG, WEBP yoki GIF rasm bo'lishi kerak&kind=error")
+    import time as _time
+    old = crud.get_sozlamalar(db).get("logo")
+    name = f"logo-{int(_time.time())}.{kind[0]}"
+    with open(_logo_path(name), "wb") as f:
+        f.write(data)
+    crud.set_sozlamalar(db, {"logo": name})
+    if old and old != name:
+        try:
+            os.remove(_logo_path(old))
+        except OSError:
+            pass
+    return redirect("/admin/sozlamalar?msg=Logotip saqlandi")
+
+
+@app.post("/admin/sozlamalar/logo/delete")
+def admin_logo_delete(request: Request, db: Session = Depends(get_db)):
+    require_admin(request, db)
+    old = crud.get_sozlamalar(db).get("logo")
+    crud.set_sozlamalar(db, {"logo": ""})
+    if old:
+        try:
+            os.remove(_logo_path(old))
+        except OSError:
+            pass
+    return redirect("/admin/sozlamalar?msg=Logotip o'chirildi")
+
+
+# ---------- Qurilma turlari ----------
+@app.post("/admin/turlar/rename")
+def admin_turi_rename(request: Request, eski: str = Form(...), yangi: str = Form(...), db: Session = Depends(get_db)):
+    require_admin(request, db)
+    yangi = yangi.strip()
+    if not yangi:
+        return redirect("/admin/sozlamalar?msg=Yangi nom bo'sh bo'lmasligi kerak&kind=error#turlar")
+    if len(yangi) > 50:
+        return redirect("/admin/sozlamalar?msg=Nom juda uzun (ko'pi bilan 50 belgi)&kind=error#turlar")
+    n = crud.qurilma_turini_ozgartirish(db, eski, yangi)
+    from urllib.parse import quote
+    return redirect("/admin/sozlamalar?msg=" + quote(f"Turi o'zgartirildi: {n} ta qurilma", safe="") + "#turlar")
+
+
+# ---------- Qo'shimcha maydonlar ----------
+_STANDART_USTUNLAR = {"inventar raqami", "turi", "modeli", "seria raqami", "berilgan sana", "status",
+                      "vaqt", "foydalanuvchi"}
+
+
+def _maydon_form_check(db: Session, nomi: str, turi: str, exclude_id: int | None = None) -> str | None:
+    if not nomi:
+        return "Maydon nomi bo'sh bo'lmasligi kerak"
+    if len(nomi) > 100:
+        return "Nom juda uzun (ko'pi bilan 100 belgi)"
+    if turi not in models.MAYDON_TURLARI:
+        return "Noto'g'ri maydon turi"
+    if nomi.lower() in _STANDART_USTUNLAR:
+        return "Bu nom standart ustun nomi bilan bir xil"
+    M = models.QurilmaMaydon
+    q = db.query(M).filter(func.lower(M.nomi) == nomi.lower())
+    if exclude_id is not None:
+        q = q.filter(M.id != exclude_id)
+    if q.first():
+        return "Bu nomdagi maydon allaqachon bor"
+    return None
+
+
+def _err_redirect(msg: str, anchor: str = ""):
+    from urllib.parse import quote
+    return redirect(f"/admin/sozlamalar?msg={quote(msg, safe='')}&kind=error{anchor}")
+
+
+@app.post("/admin/maydonlar/create")
+def admin_maydon_create(request: Request, nomi: str = Form(...), turi: str = Form("matn"), db: Session = Depends(get_db)):
+    require_admin(request, db)
+    nomi = nomi.strip()
+    err = _maydon_form_check(db, nomi, turi)
+    if err:
+        return _err_redirect(err, "#maydonlar")
+    M = models.QurilmaMaydon
+    tartib = (db.query(func.max(M.tartib)).scalar() or 0) + 1
+    db.add(M(nomi=nomi, turi=turi, tartib=tartib))
+    db.commit()
+    return redirect("/admin/sozlamalar?msg=Maydon qo'shildi#maydonlar")
+
+
+@app.post("/admin/maydonlar/{maydon_id}/update")
+def admin_maydon_update(request: Request, maydon_id: int, nomi: str = Form(...), tartib: int = Form(0),
+                        db: Session = Depends(get_db)):
+    require_admin(request, db)
+    m = db.get(models.QurilmaMaydon, maydon_id)
+    if not m:
+        return _err_redirect("Maydon topilmadi", "#maydonlar")
+    nomi = nomi.strip()
+    err = _maydon_form_check(db, nomi, m.turi, exclude_id=m.id)
+    if err:
+        return _err_redirect(err, "#maydonlar")
+    m.nomi, m.tartib = nomi, tartib
+    db.commit()
+    return redirect("/admin/sozlamalar?msg=Maydon yangilandi#maydonlar")
+
+
+@app.post("/admin/maydonlar/{maydon_id}/delete")
+def admin_maydon_delete(request: Request, maydon_id: int, db: Session = Depends(get_db)):
+    require_admin(request, db)
+    m = db.get(models.QurilmaMaydon, maydon_id)
+    if m:
+        db.delete(m)  # qiymatlari ham o'chadi (cascade)
+        db.commit()
+    return redirect("/admin/sozlamalar?msg=Maydon o'chirildi#maydonlar")
 
 
 # ---------- Excel export (Qurilmalar statusi va tarixi) ----------
@@ -1420,12 +1615,18 @@ _QURILMA_REQUIRED = {"Inventar raqami", "Turi", "Modeli", "Seria raqami"}
 def qurilmalar_excel(request: Request, db: Session = Depends(get_db)):
     require_perm(request, db, "qurilmalar", "view")
     _ = make_translator(get_lang(request))
-    query, filters = _qurilma_query(db, _, as_rows=True)
+    maydonlar = crud.get_maydonlar(db)
+    query, filters = _qurilma_query(db, _, as_rows=True, maydonlar=maydonlar)
     data = _apply_column_filters(request, query, filters).all()
     labels = {k: _(v) for k, v in models.QURILMA_STATUS_LABELS.items()}
-    rows = ((inv, turi, modeli, seria, _fmt_sana(sana), labels.get(st, st), _fmt_vaqt(v), op or "")
-            for inv, turi, modeli, seria, sana, st, v, op in data)
-    headers = [_(h) for h in _QURILMA_HEADERS + ["Status", "Vaqt", "Foydalanuvchi"]]
+    qmap = crud.qiymatlar_map(db, [r[-1] for r in data]) if maydonlar else {}
+
+    def extra(qid):
+        vals = qmap.get(qid, {})
+        return tuple(crud.maydon_qiymat_korinish(m.turi, vals.get(m.id)) for m in maydonlar)
+    rows = ((inv, turi, modeli, seria, _fmt_sana(sana), labels.get(st, st), _fmt_vaqt(v), op or "") + extra(qid)
+            for inv, turi, modeli, seria, sana, st, v, op, qid in data)
+    headers = [_(h) for h in _QURILMA_HEADERS + ["Status", "Vaqt", "Foydalanuvchi"]] + [m.nomi for m in maydonlar]
     return _excel_response(build_xlsx(_("Qurilmalar"), headers, rows), "qurilmalar.xlsx")
 
 
@@ -1433,7 +1634,8 @@ def qurilmalar_excel(request: Request, db: Session = Depends(get_db)):
 def qurilmalar_shablon(request: Request, db: Session = Depends(get_db)):
     require_perm(request, db, "qurilmalar", "add")
     _ = make_translator(get_lang(request))
-    return _excel_response(_template_xlsx(_("Qurilmalar"), _QURILMA_HEADERS, _QURILMA_REQUIRED, _), "qurilmalar_shablon.xlsx")
+    headers = _QURILMA_HEADERS + [m.nomi for m in crud.get_maydonlar(db)]
+    return _excel_response(_template_xlsx(_("Qurilmalar"), headers, _QURILMA_REQUIRED, _), "qurilmalar_shablon.xlsx")
 
 
 @app.post("/qurilmalar/import")

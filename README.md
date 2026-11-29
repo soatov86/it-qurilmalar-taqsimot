@@ -32,6 +32,11 @@ with full history, permissions, Excel export and a UI in **Uzbek, Russian and En
   place and the IT signer are set in *Admin → Settings*; the text can be edited before printing
 - **QR labels** — print labels (3 sizes) for one device or for the whole filtered list;
   scanning the QR code with a phone opens the device card: details, who has it now, recent history
+- **Custom fields** — add your own device fields in *Admin → Settings* (text, date or number:
+  MAC / IP address, warranty end, price, location…); they appear as filterable table columns,
+  in the device form and card, and in Excel export / import
+- **Your organization** — logo (sidebar, sign-in page, acts), organization details, renaming or
+  merging device types across all devices
 - **Excel export** — respects the current filters; 100 000 rows in ~2.5 s
 - **Excel import** — employees, devices, users and device history (issue / return / write-off).
   Column headers may be in Uzbek, Russian or English; all rows are validated first and
@@ -234,6 +239,7 @@ python test_unique.py
 python test_import.py
 python test_block_izoh.py
 python test_akt_qr.py
+python test_maydonlar.py
 ```
 
 GitHub Actions runs the same suite on every push (Python 3.10, 3.12, 3.13).
@@ -266,6 +272,11 @@ qaytarib olish va hisobdan chiqarishni yurituvchi veb-ilova.
   joy va IT tomondan imzolovchi *Admin → Sozlamalar* da beriladi; chop etishdan oldin matnni tahrirlash mumkin
 - **QR yorliqlar** — bitta qurilma yoki filtrlangan butun ro'yxat uchun yorliqlar (3 xil o'lcham);
   telefonda QR skanerlansa, qurilma kartasi ochiladi: ma'lumotlari, hozir kimda, so'nggi harakatlar
+- **Qo'shimcha maydonlar** — *Admin → Sozlamalar* da qurilmalar uchun o'z maydonlaringiz (matn, sana
+  yoki son: MAC / IP manzil, kafolat muddati, narxi, joylashuvi…); ular jadvalda filtrli ustun,
+  formada, qurilma kartasida va Excel eksport / importda chiqadi
+- **Tashkilotingizga moslash** — logotip (yon panel, kirish sahifasi, dalolatnoma), tashkilot
+  ma'lumotlari, qurilma turlarini barcha qurilmalarda qayta nomlash yoki birlashtirish
 - **Excel eksport** — joriy filtrlar bilan; 100 000 qator ~2.5 soniyada
 - **Exceldan import** — xodimlar, qurilmalar, foydalanuvchilar va qurilmalar tarixi
   (berish / qaytarish / hisobdan chiqarish). Ustun nomlari o'zbek, rus yoki ingliz tilida

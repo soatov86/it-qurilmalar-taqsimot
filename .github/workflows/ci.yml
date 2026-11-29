@@ -60,6 +60,9 @@ jobs:
       - name: Handover act, QR labels & settings tests
         run: python test_akt_qr.py
 
+      - name: Custom fields, device types & logo tests
+        run: python test_maydonlar.py
+
       - name: Server log
         if: always()
         run: cat server.log

@@ -16,7 +16,7 @@
 </div>
 {% if perms.qurilmalar.add %}
 {{ import_modal('import-modal', '/qurilmalar/import', '/qurilmalar/shablon',
-                ["Inventar raqami", "Turi", "Modeli", "Seria raqami", "Berilgan sana"],
+                ["Inventar raqami", "Turi", "Modeli", "Seria raqami", "Berilgan sana"] + (maydonlar | map(attribute='nomi') | list),
                 ["Inventar raqami", "Turi", "Modeli", "Seria raqami"],
                 _("Yangi inventar raqamli qurilmalar qo'shiladi, mavjudlari yangilanadi. Status o'zgarmaydi (u Qurilmalar tarixi orqali o'zgaradi).")) }}
 {{ import_script() }}
@@ -38,6 +38,9 @@
                 <th><span class="col-name">{{ _("Status") }}</span><input type="text" class="col-filter" placeholder="{{ _('Filtr') }}" autocomplete="off"></th>
                 <th><span class="col-name">{{ _("Vaqt") }}</span><input type="text" class="col-filter" placeholder="{{ _('Filtr') }}" autocomplete="off"></th>
                 <th><span class="col-name">{{ _("Foydalanuvchi") }}</span><input type="text" class="col-filter" placeholder="{{ _('Filtr') }}" autocomplete="off"></th>
+                {% for m in maydonlar %}
+                <th><span class="col-name">{{ m.nomi }}</span><input type="text" class="col-filter" placeholder="{{ _('Filtr') }}" autocomplete="off"></th>
+                {% endfor %}
                 <th>{{ _("Amallar") }}</th>
             </tr>
         </thead>
@@ -60,11 +63,18 @@
                 </td>
                 <td>{{ (q.updated_at or q.created_at)|vaqt }}</td>
                 <td>{{ q | operator }}</td>
+                {% set qv = qiymatlar.get(q.id, {}) %}
+                {% for m in maydonlar %}
+                <td>{{ maydon_qiymat(m.turi, qv.get(m.id)) or '—' }}</td>
+                {% endfor %}
                 <td class="actions-cell">
                     <a class="btn btn-sm btn-secondary" href="/q/{{ q.id }}" title="{{ _('Qurilma kartasi') }}" aria-label="{{ _('Qurilma kartasi') }}">{{ icon('eye') }}</a>
                     <a class="btn btn-sm btn-info" href="/qurilmalar/yorliqlar?ids={{ q.id }}" target="_blank" title="{{ _('QR yorliq') }}" aria-label="{{ _('QR yorliq') }}">{{ icon('qr') }}</a>
                     {% if perms.qurilmalar.edit %}
-                    <button class="btn btn-sm btn-warning" onclick="editQurilma({{ q.id }}, '{{ q.turi }}', '{{ q.modeli }}', '{{ q.seria_raqami }}', '{{ q.inventar_raqami }}', '{{ q.berilgan_sana|sana_iso }}')" title="{{ _('Tahrirlash') }}" aria-label="{{ _('Tahrirlash') }}">{{ icon('edit') }}</button>
+                    <button class="btn btn-sm btn-warning" onclick="editQurilma(this)" title="{{ _('Tahrirlash') }}" aria-label="{{ _('Tahrirlash') }}"
+                        data-id="{{ q.id }}" data-turi="{{ q.turi }}" data-modeli="{{ q.modeli }}" data-seria="{{ q.seria_raqami }}"
+                        data-inventar="{{ q.inventar_raqami }}" data-sana="{{ q.berilgan_sana|sana_iso }}"
+                        data-maydonlar="{{ qv | tojson | forceescape }}">{{ icon('edit') }}</button>
                     {% endif %}
                     {% if perms.qurilmalar.delete %}
                     <button class="btn btn-sm btn-danger" onclick="deleteQurilma({{ q.id }}, '{{ q.inventar_raqami }}')" title="{{ _("O'chirish") }}" aria-label="{{ _("O'chirish") }}">{{ icon('trash') }}</button>
@@ -72,12 +82,26 @@
                 </td>
             </tr>
             {% else %}
-            <tr><td colspan="9" class="empty-text">{{ _("Hech narsa topilmadi") if pg.filters else _("Hozircha qurilmalar yo'q") }}</td></tr>
+            <tr><td colspan="{{ 9 + maydonlar|length }}" class="empty-text">{{ _("Hech narsa topilmadi") if pg.filters else _("Hozircha qurilmalar yo'q") }}</td></tr>
             {% endfor %}
         </tbody>
     </table>
 </div>
 
+{% macro maydon_inputs(prefix) %}
+            {% for m in maydonlar %}
+            <div class="form-group">
+                <label for="{{ prefix }}_m_{{ m.id }}">{{ m.nomi }}</label>
+                {% if m.turi == 'sana' %}
+                <input type="date" name="m_{{ m.id }}" id="{{ prefix }}_m_{{ m.id }}">
+                {% elif m.turi == 'son' %}
+                <input type="text" inputmode="decimal" name="m_{{ m.id }}" id="{{ prefix }}_m_{{ m.id }}" pattern="-?[0-9 ]*([.,][0-9]+)?">
+                {% else %}
+                <input type="text" name="m_{{ m.id }}" id="{{ prefix }}_m_{{ m.id }}" maxlength="500">
+                {% endif %}
+            </div>
+            {% endfor %}
+{% endmacro %}
 <!-- Qo'shish modali -->
 <div id="add-modal" class="modal hidden">
     <div class="modal-content card">
@@ -109,6 +133,7 @@
                 <label>{{ _("Berilgan sana") }}</label>
                 <input type="date" name="berilgan_sana" value="{{ today }}">
             </div>
+            {{ maydon_inputs('add') }}
             <div class="form-actions">
                 <button type="submit" class="btn btn-primary">{{ _("Saqlash") }}</button>
                 <button type="button" class="btn btn-secondary" onclick="closeAddModal()">{{ _("Bekor qilish") }}</button>
@@ -146,6 +171,7 @@
                 <label>{{ _("Berilgan sana") }}</label>
                 <input type="date" name="berilgan_sana" id="edit_berilgan_sana">
             </div>
+            {{ maydon_inputs('edit') }}
             <div class="form-actions">
                 <button type="submit" class="btn btn-primary">{{ _("Yangilash") }}</button>
                 <button type="button" class="btn btn-secondary" onclick="closeModal()">{{ _("Bekor qilish") }}</button>
@@ -246,13 +272,21 @@ function openAddModal() {
 function closeAddModal() {
     document.getElementById('add-modal').classList.add('hidden');
 }
-function editQurilma(id, turi, modeli, seria, inventar, berilganSana) {
-    document.getElementById('edit-form').action = `/qurilmalar/${id}/update`;
-    document.getElementById('edit_turi').value = turi;
-    document.getElementById('edit_modeli').value = modeli;
-    document.getElementById('edit_seria_raqami').value = seria;
-    document.getElementById('edit_inventar_raqami').value = inventar;
-    document.getElementById('edit_berilgan_sana').value = berilganSana || '';
+// Qiymatlar data-* atributlardan olinadi (nomlardagi ' va " belgilari JS'ni buzmasligi uchun)
+function editQurilma(btn) {
+    var d = btn.dataset;
+    document.getElementById('edit-form').action = '/qurilmalar/' + d.id + '/update';
+    document.getElementById('edit_turi').value = d.turi;
+    document.getElementById('edit_modeli').value = d.modeli;
+    document.getElementById('edit_seria_raqami').value = d.seria;
+    document.getElementById('edit_inventar_raqami').value = d.inventar;
+    document.getElementById('edit_berilgan_sana').value = d.sana || '';
+    var vals = {};
+    try { vals = JSON.parse(d.maydonlar || '{}'); } catch (e) {}
+    document.querySelectorAll('#edit-form [name^="m_"]').forEach(function (inp) {
+        var v = vals[inp.name.slice(2)];
+        inp.value = v == null ? '' : v;
+    });
     document.getElementById('edit-modal').classList.remove('hidden');
 }
 function closeModal() {

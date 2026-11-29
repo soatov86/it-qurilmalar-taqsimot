@@ -89,7 +89,7 @@ check("4a. Test qurilma yaratildi", r.status_code == 302 and "kind=error" not in
 
 # Qurilma ID sini topish
 r = s.get(BASE + "/qurilmalar", params={"f3": "SN-UPD-TEST"}, timeout=10)
-m = re.search(r"editQurilma\((\d+),[^)]*'SN-UPD-TEST'", r.text)
+m = re.search(r'data-id="(\d+)"[^>]*data-seria="SN-UPD-TEST"', r.text)
 qid = m.group(1) if m else None
 check("4b. Test qurilma ID topildi", bool(qid), f"-> id={qid}")
 

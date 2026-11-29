@@ -267,7 +267,8 @@ def qurilma_bandmi(db: Session, qurilma_id: int) -> bool:
     return qurilma is not None and qurilma.status == models.QURILMA_BERILGAN
 
 
-def create_qurilma(db: Session, data: schemas.QurilmaCreate, user_id: int | None = None):
+def create_qurilma(db: Session, data: schemas.QurilmaCreate, user_id: int | None = None,
+                   qiymatlar: dict | None = None):
     existing = (
         db.query(models.Qurilma)
         .filter(models.Qurilma.inventar_raqami == data.inventar_raqami)
@@ -285,12 +286,16 @@ def create_qurilma(db: Session, data: schemas.QurilmaCreate, user_id: int | None
     qurilma = models.Qurilma(**data.model_dump())
     qurilma.created_by = user_id
     db.add(qurilma)
+    if qiymatlar:
+        db.flush()  # qurilma.id kerak
+        set_qurilma_qiymatlar(db, qurilma.id, qiymatlar)
     db.commit()
     db.refresh(qurilma)
     return qurilma
 
 
-def update_qurilma(db: Session, qurilma: models.Qurilma, data: schemas.QurilmaUpdate, user_id: int | None = None):
+def update_qurilma(db: Session, qurilma: models.Qurilma, data: schemas.QurilmaUpdate, user_id: int | None = None,
+                   qiymatlar: dict | None = None):
     update_data = data.model_dump(exclude_unset=True)
     if (
         "inventar_raqami" in update_data
@@ -322,6 +327,8 @@ def update_qurilma(db: Session, qurilma: models.Qurilma, data: schemas.QurilmaUp
             raise HTTPException(400, f"Seriya raqami '{update_data['seria_raqami']}' allaqachon mavjud")
     for key, value in update_data.items():
         setattr(qurilma, key, value)
+    if qiymatlar is not None:
+        set_qurilma_qiymatlar(db, qurilma.id, qiymatlar)
     qurilma.updated_at = datetime.utcnow()
     if user_id is not None:
         qurilma.updated_by = user_id
@@ -561,6 +568,92 @@ def set_sozlamalar(db: Session, values: dict) -> None:
         else:
             row.qiymat = qiymat
     db.commit()
+
+
+# ---------- Qo'shimcha maydonlar (qurilma) ----------
+def get_maydonlar(db: Session) -> list:
+    return db.query(models.QurilmaMaydon).order_by(models.QurilmaMaydon.tartib, models.QurilmaMaydon.id).all()
+
+
+def maydon_qiymat_normalize(maydon: models.QurilmaMaydon, raw) -> str | None:
+    """Kiritilgan qiymatni maydon turiga moslab saqlash ko'rinishiga keltiradi.
+    Bo'sh — None. Noto'g'ri bo'lsa ValueError (xabar — tarjima kaliti)."""
+    from .excel_io import parse_date  # aylanma importdan qochish
+
+    if raw is None:
+        return None
+    if isinstance(raw, (int, float)) and not isinstance(raw, bool) and maydon.turi == "son":
+        s = str(raw)
+    else:
+        s = raw if isinstance(raw, (date, datetime)) else str(raw).strip()
+    if s == "":
+        return None
+    if maydon.turi == "sana":
+        try:
+            return parse_date(s).isoformat()
+        except (ValueError, TypeError):
+            raise ValueError("\"{0}\" maydoni uchun sana noto'g'ri: '{1}' (masalan: 25.11.2026)")
+    if maydon.turi == "son":
+        try:
+            n = float(str(s).replace(" ", "").replace(",", "."))
+        except ValueError:
+            raise ValueError("\"{0}\" maydoni uchun son noto'g'ri: '{1}'")
+        return str(int(n)) if n.is_integer() else repr(n)
+    return str(s)[:500]
+
+
+def maydon_qiymat_korinish(turi: str, qiymat: str | None) -> str:
+    """Saqlangan qiymatni ko'rsatish uchun: sana -> dd.mm.yyyy."""
+    if not qiymat:
+        return ""
+    if turi == "sana":
+        try:
+            return date.fromisoformat(qiymat).strftime("%d.%m.%Y")
+        except ValueError:
+            return qiymat
+    return qiymat
+
+
+def qiymatlar_map(db: Session, qurilma_ids) -> dict:
+    """{qurilma_id: {maydon_id: qiymat}} — sahifadagi qurilmalar uchun bitta so'rov."""
+    ids = list(qurilma_ids)
+    out: dict = {}
+    if not ids:
+        return out
+    V = models.QurilmaQiymat
+    for i in range(0, len(ids), 900):  # SQLite parametrlar chegarasi
+        for qid, mid, val in db.query(V.qurilma_id, V.maydon_id, V.qiymat).filter(V.qurilma_id.in_(ids[i:i + 900])):
+            out.setdefault(qid, {})[mid] = val
+    return out
+
+
+def set_qurilma_qiymatlar(db: Session, qurilma_id: int, values: dict) -> None:
+    """values: {maydon_id: qiymat|None}. None — qiymatni o'chiradi. Commit qilmaydi."""
+    V = models.QurilmaQiymat
+    existing = {v.maydon_id: v for v in db.query(V).filter(V.qurilma_id == qurilma_id).all()}
+    for mid, val in values.items():
+        row = existing.get(mid)
+        if val is None:
+            if row is not None:
+                db.delete(row)
+        elif row is None:
+            db.add(V(qurilma_id=qurilma_id, maydon_id=mid, qiymat=val))
+        else:
+            row.qiymat = val
+
+
+def qurilma_turlari_stat(db: Session) -> list:
+    """[(turi, qurilmalar soni)] — Sozlamalardagi "Qurilma turlari" ro'yxati uchun."""
+    Q = models.Qurilma
+    return db.query(Q.turi, func.count(Q.id)).group_by(Q.turi).order_by(Q.turi).all()
+
+
+def qurilma_turini_ozgartirish(db: Session, eski: str, yangi: str) -> int:
+    """Turi nomini barcha qurilmalarda almashtiradi (yangi nom mavjud bo'lsa — birlashadi)."""
+    Q = models.Qurilma
+    n = db.query(Q).filter(Q.turi == eski).update({Q.turi: yangi}, synchronize_session=False)
+    db.commit()
+    return n
 
 
 def taqsimot_amali(db: Session, taqsimot: models.Taqsimot) -> str | None:

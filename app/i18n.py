@@ -528,6 +528,58 @@ _T = {
         "Внимание: текущий адрес (localhost) открывается только на этом компьютере — QR-коды не будут работать на телефоне. Укажите IP-адрес сервера.",
         "Warning: the current address (localhost) only opens on this computer — QR codes won't work on phones. Enter the server's IP address."),
     "Tizim manzili http:// yoki https:// bilan boshlanishi kerak": ("Адрес системы должен начинаться с http:// или https://", "The system address must start with http:// or https://"),
+
+    # ---------- Logotip ----------
+    "Logotip": ("Логотип", "Logo"),
+    "Logotip yo'q": ("Логотипа нет", "No logo"),
+    "Yuklash": ("Загрузить", "Upload"),
+    "Yon panel, kirish sahifasi va dalolatnomada ko'rsatiladi. PNG, JPG, WEBP yoki GIF, 1 MB gacha.": (
+        "Показывается в боковой панели, на странице входа и в акте. PNG, JPG, WEBP или GIF, до 1 МБ.",
+        "Shown in the sidebar, on the sign-in page and on handover acts. PNG, JPG, WEBP or GIF, up to 1 MB."),
+    "Logotip saqlandi": ("Логотип сохранён", "Logo saved"),
+    "Logotip o'chirildi": ("Логотип удалён", "Logo removed"),
+    "Logotip fayli 1 MB dan katta bo'lmasligi kerak": ("Файл логотипа должен быть не больше 1 МБ", "The logo file must be 1 MB or smaller"),
+    "Logotip PNG, JPG, WEBP yoki GIF rasm bo'lishi kerak": ("Логотип должен быть изображением PNG, JPG, WEBP или GIF", "The logo must be a PNG, JPG, WEBP or GIF image"),
+    "Logotipni o'chirishni tasdiqlaysizmi?": ("Удалить логотип?", "Remove the logo?"),
+
+    # ---------- Qurilma turlari ----------
+    "Qurilma turlari": ("Типы устройств", "Device types"),
+    "Nomini o'zgartirish barcha qurilmalarga qo'llanadi. Boshqa mavjud tur nomini yozsangiz, ikkalasi birlashadi.": (
+        "Переименование применяется ко всем устройствам. Если указать имя другого существующего типа, они объединятся.",
+        "Renaming applies to all devices. Entering the name of another existing type merges the two."),
+    "Qurilmalar soni": ("Кол-во устройств", "Devices"),
+    "Yangi nom": ("Новое название", "New name"),
+    "Yangi nom bo'sh bo'lmasligi kerak": ("Новое название не может быть пустым", "The new name cannot be empty"),
+    "Nom juda uzun (ko'pi bilan 50 belgi)": ("Слишком длинное название (не более 50 символов)", "Name too long (50 characters max)"),
+    "Turi o'zgartirildi: {0} ta qurilma": ("Тип изменён: устройств — {0}", "Type renamed: {0} devices"),
+    "{0} ta qurilmaning turi o'zgartiriladi. Davom etasizmi?": ("Будет изменён тип у {0} устройств. Продолжить?", "The type of {0} devices will be changed. Continue?"),
+
+    # ---------- Qo'shimcha maydonlar ----------
+    "Qo'shimcha maydonlar": ("Дополнительные поля", "Custom fields"),
+    "Qurilmalar uchun o'zingizning maydonlaringiz: masalan MAC manzil, IP manzil, kafolat muddati, narxi, joylashuvi. Ular jadvalda, formada, qurilma kartasida va Excel'da chiqadi.": (
+        "Собственные поля для устройств: например MAC-адрес, IP-адрес, срок гарантии, цена, местоположение. Они показываются в таблице, форме, карточке устройства и в Excel.",
+        "Your own fields for devices, e.g. MAC address, IP address, warranty end, price, location. They appear in the table, the form, the device card and in Excel."),
+    "Nomi": ("Название", "Name"),
+    "Tartib": ("Порядок", "Order"),
+    "Matn": ("Текст", "Text"),
+    "Sana": ("Дата", "Date"),
+    "Son": ("Число", "Number"),
+    "Hozircha qo'shimcha maydonlar yo'q": ("Дополнительных полей пока нет", "No custom fields yet"),
+    "Yangi maydon nomi (masalan: MAC manzil)": ("Название нового поля (например: MAC-адрес)", "New field name (e.g. MAC address)"),
+    "Maydon qo'shildi": ("Поле добавлено", "Field added"),
+    "Maydon yangilandi": ("Поле обновлено", "Field updated"),
+    "Maydon o'chirildi": ("Поле удалено", "Field deleted"),
+    "Maydon topilmadi": ("Поле не найдено", "Field not found"),
+    "Maydon nomi bo'sh bo'lmasligi kerak": ("Название поля не может быть пустым", "The field name cannot be empty"),
+    "Nom juda uzun (ko'pi bilan 100 belgi)": ("Слишком длинное название (не более 100 символов)", "Name too long (100 characters max)"),
+    "Noto'g'ri maydon turi": ("Неверный тип поля", "Invalid field type"),
+    "Bu nom standart ustun nomi bilan bir xil": ("Это название совпадает со стандартным столбцом", "This name matches a standard column"),
+    "Bu nomdagi maydon allaqachon bor": ("Поле с таким названием уже есть", "A field with this name already exists"),
+    "\"{0}\" maydoni va uning barcha qiymatlari o'chiriladi. Davom etasizmi?": (
+        "Поле «{0}» и все его значения будут удалены. Продолжить?", "The field \"{0}\" and all its values will be deleted. Continue?"),
+    "\"{0}\" maydoni uchun sana noto'g'ri: '{1}' (masalan: 25.11.2026)": (
+        "Неверная дата в поле «{0}»: '{1}' (например: 25.11.2026)", "Invalid date in field \"{0}\": '{1}' (e.g. 25.11.2026)"),
+    "\"{0}\" maydoni uchun son noto'g'ri: '{1}'": ("Неверное число в поле «{0}»: '{1}'", "Invalid number in field \"{0}\": '{1}'"),
 }
 
 # Tez qidirish uchun: til -> {uz: tarjima}

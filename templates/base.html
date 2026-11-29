@@ -26,7 +26,7 @@
     <link rel="preconnect" href="https://fonts.googleapis.com">
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
     <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap">
-    <link rel="stylesheet" href="/static/style.css?v=42">
+    <link rel="stylesheet" href="/static/style.css?v=44">
     <script src="/static/js/table-tools.js?v=13"></script>
     <script src="/static/js/autocomplete.js?v=1"></script>
 </head>
@@ -46,7 +46,7 @@
     {% if user %}
     <aside class="sidebar" id="sidebar">
         <div class="sidebar-brand">
-            <span class="brand-mark">{{ icon('monitor') }}</span>
+            {% if logo_url %}<span class="brand-mark brand-logo"><img src="{{ logo_url }}" alt=""></span>{% else %}<span class="brand-mark">{{ icon('monitor') }}</span>{% endif %}
             <span class="brand-text">
                 <strong>{{ _("IT Qurilmalar") }}</strong>
                 <small>{{ _("Taqsimot tizimi") }}</small>

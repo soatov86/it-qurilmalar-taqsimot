@@ -27,6 +27,8 @@
         background: #fff; box-shadow: 0 2px 12px rgba(0,0,0,.15);
     }
     .sheet:focus { outline: none; }
+    .logo { text-align: center; margin-bottom: 6px; }
+    .logo img { max-height: 18mm; max-width: 60mm; }
     .org { text-align: center; font-weight: bold; text-transform: uppercase; }
     .org small { display: block; font-weight: normal; text-transform: none; }
     h1 { text-align: center; font-size: 14pt; margin: 18px 0 4px; text-transform: uppercase; }
@@ -63,6 +65,7 @@
 </div>
 
 <div class="sheet" contenteditable="true" spellcheck="false">
+    {% if logo_url %}<div class="logo"><img src="{{ logo_url }}" alt=""></div>{% endif %}
     {% if soz.org_nomi or soz.org_bolim %}
     <div class="org">{{ soz.org_nomi }}{% if soz.org_bolim %}<small>{{ soz.org_bolim }}</small>{% endif %}</div>
     {% endif %}

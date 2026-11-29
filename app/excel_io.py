@@ -223,7 +223,12 @@ QURILMA_REQUIRED = ["inventar", "turi", "modeli", "seria"]
 
 
 def import_qurilmalar(db, data: bytes, user_id: int, can_edit: bool):
-    rows = read_rows(data, QURILMA_FIELDS, QURILMA_REQUIRED)
+    # Qo'shimcha maydonlar: ustun nomi — maydon nomi. Bo'sh katak — qiymat o'zgarmaydi.
+    maydonlar = crud.get_maydonlar(db)
+    fields = dict(QURILMA_FIELDS)
+    for m in maydonlar:
+        fields[f"m{m.id}"] = [m.nomi]
+    rows = read_rows(data, fields, QURILMA_REQUIRED)
     all_q = db.query(models.Qurilma).all()
     by_inv = {q.inventar_raqami: q for q in all_q}
     seria_owner = {q.seria_raqami: q.inventar_raqami for q in all_q}
@@ -244,6 +249,15 @@ def import_qurilmalar(db, data: bytes, user_id: int, can_edit: bool):
                 sana = parse_date(raw)
             except ValueError:
                 errors.append((row_no, "Sana noto'g'ri: '{0}' (masalan: 25.11.2026)", (cell_str(raw),)))
+        extra = {}
+        for m in maydonlar:
+            raw_m = r.get(f"m{m.id}")
+            if raw_m is None or cell_str(raw_m) == "":
+                continue
+            try:
+                extra[m.id] = crud.maydon_qiymat_normalize(m, raw_m)
+            except ValueError as e:
+                errors.append((row_no, str(e), (m.nomi, cell_str(raw_m))))
         if v["inventar"]:
             if v["inventar"] in seen_inv:
                 errors.append((row_no, "Inventar raqami '{0}' faylda takrorlangan ({1}-qatorda ham bor)", (v["inventar"], seen_inv[v["inventar"]])))
@@ -257,21 +271,25 @@ def import_qurilmalar(db, data: bytes, user_id: int, can_edit: bool):
             owner = seria_owner.get(v["seria"])
             if owner is not None and owner != v["inventar"]:
                 errors.append((row_no, "Seriya raqami '{0}' boshqa qurilmada bor (inventar {1})", (v["seria"], owner)))
-        plan.append((v, sana))
+        plan.append((v, sana, extra))
     if errors:
         raise ImportFailed(errors)
 
     added = updated = 0
     now = datetime.utcnow()
-    for v, sana in plan:
+    for v, sana, extra in plan:
         q = by_inv.get(v["inventar"])
         if q is None:
             db.add(models.Qurilma(inventar_raqami=v["inventar"], turi=v["turi"], modeli=v["modeli"],
                                   seria_raqami=v["seria"], berilgan_sana=sana or date.today(),
-                                  created_by=user_id))
+                                  created_by=user_id,
+                                  qiymatlar=[models.QurilmaQiymat(maydon_id=mid, qiymat=val)
+                                             for mid, val in extra.items() if val is not None]))
             added += 1
         else:
             q.turi, q.modeli, q.seria_raqami = v["turi"], v["modeli"], v["seria"]
+            if extra:
+                crud.set_qurilma_qiymatlar(db, q.id, extra)
             if sana:
                 q.berilgan_sana = sana
             q.updated_at, q.updated_by = now, user_id

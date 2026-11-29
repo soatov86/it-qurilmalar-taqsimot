@@ -3,7 +3,7 @@
 {% block content %}
 <div class="login-wrapper">
     <div class="login-card">
-        <div class="login-icon">{{ icon('monitor') }}</div>
+        {% if logo_url %}<div class="login-logo"><img src="{{ logo_url }}" alt="{{ _('Logotip') }}"></div>{% else %}<div class="login-icon">{{ icon('monitor') }}</div>{% endif %}
         <h1>{{ _("Xush kelibsiz") }}</h1>
         <p class="login-subtitle">{{ _("IT Qurilmalar Taqsimot Tizimiga kirish uchun login va parolni kiriting") }}</p>
 

@@ -66,7 +66,7 @@ check("POST /qurilmalar/create", r.status_code == 302 and "kind=error" not in r.
 # Yangi qurilma ID sini topamiz
 # Seria raqami filtri (f3) bilan — yangi qurilma birinchi sahifada bo'lishi kafolatlanadi
 r = s.get(BASE + "/qurilmalar", params={"f3": SERIA}, timeout=10)
-m = re.search(r"editQurilma\((\d+),\s*'[^']*',\s*'[^']*',\s*'" + re.escape(SERIA) + "'", r.text)
+m = re.search(r'data-id="(\d+)"[^>]*data-seria="' + re.escape(SERIA) + '"', r.text)
 qurilma_id = m.group(1) if m else None
 check("Yangi qurilma ID topildi", bool(qurilma_id), f"-> id={qurilma_id}")
 

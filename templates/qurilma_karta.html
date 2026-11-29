@@ -22,6 +22,9 @@
                 <dt>{{ _("Modeli") }}</dt><dd>{{ q.modeli }}</dd>
                 <dt>{{ _("Seria raqami") }}</dt><dd>{{ q.seria_raqami }}</dd>
                 <dt>{{ _("Berilgan sana") }}</dt><dd>{{ q.berilgan_sana|sana }}</dd>
+                {% for m in maydonlar %}
+                <dt>{{ m.nomi }}</dt><dd>{{ maydon_qiymat(m.turi, qv.get(m.id)) or '—' }}</dd>
+                {% endfor %}
                 <dt>{{ _("Status") }}</dt>
                 <dd>
                     {% if q.status == 'berilgan' %}<span class="badge badge-band">{{ _("Berilgan") }}</span>

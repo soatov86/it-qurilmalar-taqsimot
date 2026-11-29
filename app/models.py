@@ -174,6 +174,43 @@ class Qurilma(Base):
     taqsimotlar = relationship(
         "Taqsimot", back_populates="qurilma", cascade="all, delete-orphan"
     )
+    qiymatlar = relationship(
+        "QurilmaQiymat", back_populates="qurilma", cascade="all, delete-orphan", passive_deletes=True
+    )
+
+
+# Qo'shimcha maydon turlari
+MAYDON_TURLARI = {"matn": "Matn", "sana": "Sana", "son": "Son"}
+
+
+class QurilmaMaydon(Base):
+    """Admin qo'shadigan qo'shimcha maydon (masalan: MAC manzil, IP, kafolat muddati)."""
+
+    __tablename__ = "qurilma_maydonlari"
+
+    id = Column(Integer, primary_key=True, index=True)
+    nomi = Column(String(100), unique=True, nullable=False)
+    turi = Column(String(10), default="matn", nullable=False)  # matn | sana | son
+    tartib = Column(Integer, default=0, nullable=False)
+
+    qiymatlar = relationship(
+        "QurilmaQiymat", back_populates="maydon", cascade="all, delete-orphan", passive_deletes=True
+    )
+
+
+class QurilmaQiymat(Base):
+    """Qurilmaning qo'shimcha maydondagi qiymati."""
+
+    __tablename__ = "qurilma_qiymatlari"
+    __table_args__ = (UniqueConstraint("qurilma_id", "maydon_id", name="uq_qurilma_maydon"),)
+
+    id = Column(Integer, primary_key=True)
+    qurilma_id = Column(Integer, ForeignKey("qurilmalar.id", ondelete="CASCADE"), nullable=False, index=True)
+    maydon_id = Column(Integer, ForeignKey("qurilma_maydonlari.id", ondelete="CASCADE"), nullable=False, index=True)
+    qiymat = Column(Text, nullable=True)  # sana — ISO (YYYY-MM-DD), son — matn ko'rinishida
+
+    qurilma = relationship("Qurilma", back_populates="qiymatlar")
+    maydon = relationship("QurilmaMaydon", back_populates="qiymatlar")
 
 
 class Sozlama(Base):
@@ -193,6 +230,7 @@ SOZLAMA_DEFAULTS = {
     "topshiruvchi_lavozim": "",  # IT tomondan imzolovchi lavozimi
     "topshiruvchi_fio": "",      # IT tomondan imzolovchi F.I.Sh.
     "tizim_manzili": "",         # QR kodlardagi manzil, masalan https://10.0.0.5 (bo'sh — joriy manzil)
+    "logo": "",                  # DATA_DIR dagi logotip fayli nomi (masalan, logo.png)
 }
 
 
