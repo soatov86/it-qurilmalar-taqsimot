@@ -9,6 +9,8 @@ Diqqat: haqiqiy bazada emas, nusxa yoki bo'sh bazada ishga tushiring.
 """
 import os
 import sqlite3
+
+import testdb
 import sys
 import time
 from urllib.parse import unquote
@@ -30,7 +32,7 @@ def loc(r):
 
 
 def one(sql, *args):
-    con = sqlite3.connect(DB)
+    con = testdb.connect()
     try:
         return con.execute(sql, args).fetchone()
     finally:
@@ -49,7 +51,7 @@ def login(login_, password):
 run = int(time.time()) % 100000
 admin, r = login("admin", "admin")
 check("Admin login", r.status_code == 302)
-old = dict(sqlite3.connect(DB).execute("SELECT kalit, qiymat FROM sozlamalar WHERE kalit LIKE 'ldap_%'").fetchall())
+old = dict(testdb.connect().execute("SELECT kalit, qiymat FROM sozlamalar WHERE kalit LIKE 'ldap_%'").fetchall())
 
 LDAP_OFF = {"ldap_rejim": "ad", "ldap_server": "", "ldap_domen": "", "action": "save"}
 
@@ -172,7 +174,7 @@ else:
     print("(LDAP_URL berilmagan — haqiqiy LDAP server testlari o'tkazib yuborildi)")
 
 # ===================== Tozalash =====================
-con = sqlite3.connect(DB)
+con = testdb.connect()
 con.execute("DELETE FROM sozlamalar WHERE kalit LIKE 'ldap_%'")
 for k, v in old.items():
     con.execute("INSERT INTO sozlamalar (kalit, qiymat) VALUES (?, ?)", (k, v))

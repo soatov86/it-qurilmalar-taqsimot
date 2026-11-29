@@ -6,6 +6,8 @@ Diqqat: haqiqiy bazada emas, nusxa yoki bo'sh bazada ishga tushiring.
 import io
 import os
 import sqlite3
+
+import testdb
 import sys
 import time
 from urllib.parse import unquote
@@ -41,7 +43,7 @@ def upload(s, url, data, name="test.xlsx"):
 
 
 def db():
-    return sqlite3.connect(DB)
+    return testdb.connect()
 
 
 s = requests.Session()

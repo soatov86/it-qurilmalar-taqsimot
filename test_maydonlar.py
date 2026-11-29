@@ -6,6 +6,8 @@ Diqqat: haqiqiy bazada emas, nusxa yoki bo'sh bazada ishga tushiring.
 import io
 import os
 import sqlite3
+
+import testdb
 import sys
 import time
 from urllib.parse import unquote
@@ -28,7 +30,7 @@ def loc(r):
 
 
 def one(sql, *args):
-    con = sqlite3.connect(DB)
+    con = testdb.connect()
     try:
         return con.execute(sql, args).fetchone()
     finally:
@@ -63,7 +65,7 @@ r = admin.post(BASE + "/qurilmalar/create", data=form, allow_redirects=False)
 qid = one("SELECT id FROM qurilmalar WHERE inventar_raqami=?", INV1)
 check("2a. Qurilma qo'shimcha qiymatlar bilan yaratildi", qid is not None and "kind=error" not in loc(r), loc(r))
 qid = qid[0] if qid else 0
-vals = dict(sqlite3.connect(DB).execute("SELECT maydon_id, qiymat FROM qurilma_qiymatlari WHERE qurilma_id=?", (qid,)).fetchall())
+vals = dict(testdb.connect().execute("SELECT maydon_id, qiymat FROM qurilma_qiymatlari WHERE qurilma_id=?", (qid,)).fetchall())
 check("2b. Qiymatlar normallashtirildi (sana ISO, son)", vals.get(mid[F_SANA]) == "2027-03-31" and vals.get(mid[F_SON]) == "1250.5"
       and vals.get(mid[F_MAC]) == "AA:BB:CC:DD:EE:01", str(vals))
 bad = dict(form, inventar_raqami=INV2, seria_raqami=f"SN{INV2}", **{f"m_{mid[F_SON]}": "abc"})
@@ -76,7 +78,7 @@ check("2d. Noto'g'ri sana -> xato", "kind=error" in loc(r) and F_SANA in loc(r),
 # ===================== 3. Jadval, filtr, karta =====================
 r = admin.get(BASE + "/qurilmalar?f0=" + INV1)
 check("3a. Jadvalda ustun va qiymatlar", F_MAC in r.text and "AA:BB:CC:DD:EE:01" in r.text and "31.03.2027" in r.text)
-names = [m for m, in sqlite3.connect(DB).execute("SELECT nomi FROM qurilma_maydonlari ORDER BY tartib, id")]
+names = [m for m, in testdb.connect().execute("SELECT nomi FROM qurilma_maydonlari ORDER BY tartib, id")]
 i_mac, i_sana = 8 + names.index(F_MAC), 8 + names.index(F_SANA)
 r = admin.get(BASE + f"/qurilmalar?f{i_mac}=EE:01")
 check("3b. Qo'shimcha maydon bo'yicha filtr", INV1 in r.text)
@@ -91,7 +93,7 @@ check("3e. Qurilma kartasida qiymatlar", "AA:BB:CC:DD:EE:01" in r.text and "31.0
 form_u = {"turi": TURI, "modeli": "M1 O'Reilly \"Pro\"", "seria_raqami": f"SN{INV1}", "inventar_raqami": INV1,
           f"m_{mid[F_MAC]}": "", f"m_{mid[F_SANA]}": "15.04.2028", f"m_{mid[F_SON]}": "99"}
 r = admin.post(BASE + f"/qurilmalar/{qid}/update", data=form_u, allow_redirects=False)
-vals = dict(sqlite3.connect(DB).execute("SELECT maydon_id, qiymat FROM qurilma_qiymatlari WHERE qurilma_id=?", (qid,)).fetchall())
+vals = dict(testdb.connect().execute("SELECT maydon_id, qiymat FROM qurilma_qiymatlari WHERE qurilma_id=?", (qid,)).fetchall())
 check("4a. Yangilash: bo'sh qiymat o'chadi, sana dd.mm.yyyy qabul qilinadi",
       mid[F_MAC] not in vals and vals.get(mid[F_SANA]) == "2028-04-15" and vals.get(mid[F_SON]) == "99", str(vals))
 r = admin.get(BASE + "/qurilmalar?f0=" + INV1)
@@ -117,8 +119,8 @@ wb.save(buf)
 r = admin.post(BASE + "/qurilmalar/import", files={"file": ("q.xlsx", buf.getvalue())}, allow_redirects=False)
 check("5c. Import muvaffaqiyatli", "kind=error" not in loc(r), loc(r))
 qid2 = (one("SELECT id FROM qurilmalar WHERE inventar_raqami=?", INV2) or [0])[0]
-v1 = dict(sqlite3.connect(DB).execute("SELECT maydon_id, qiymat FROM qurilma_qiymatlari WHERE qurilma_id=?", (qid,)).fetchall())
-v2 = dict(sqlite3.connect(DB).execute("SELECT maydon_id, qiymat FROM qurilma_qiymatlari WHERE qurilma_id=?", (qid2,)).fetchall())
+v1 = dict(testdb.connect().execute("SELECT maydon_id, qiymat FROM qurilma_qiymatlari WHERE qurilma_id=?", (qid,)).fetchall())
+v2 = dict(testdb.connect().execute("SELECT maydon_id, qiymat FROM qurilma_qiymatlari WHERE qurilma_id=?", (qid2,)).fetchall())
 check("5d. Import: mavjudiga qiymat qo'shildi, bo'sh katak o'zgartirmadi",
       v1.get(mid[F_MAC]) == "11:22:33:44:55:66" and v1.get(mid[F_SON]) == "99", str(v1))
 check("5e. Import: yangi qurilma qiymatlari bilan", v2.get(mid[F_MAC]) == "77:88" and v2.get(mid[F_SON]) == "3500", str(v2))
@@ -169,7 +171,7 @@ check("8b. Qurilma o'chirilganda qiymatlari ham o'chadi",
       one("SELECT COUNT(*) FROM qurilma_qiymatlari WHERE qurilma_id IN (?, ?)", qid, qid2)[0] == 0)
 for n in (F_SANA, F_SON):
     admin.post(BASE + f"/admin/maydonlar/{mid[n]}/delete", allow_redirects=False)
-con = sqlite3.connect(DB)
+con = testdb.connect()
 con.execute("UPDATE sozlamalar SET qiymat='' WHERE kalit='org_nomi'")
 if old_logo is not None:
     con.execute("UPDATE sozlamalar SET qiymat=? WHERE kalit='logo'", old_logo)

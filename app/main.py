@@ -6,7 +6,7 @@ from fastapi.responses import HTMLResponse, JSONResponse, RedirectResponse
 from fastapi.staticfiles import StaticFiles
 from fastapi.templating import Jinja2Templates
 from markupsafe import Markup
-from sqlalchemy import MetaData, Boolean, Date, DateTime, Float, Integer, delete, func, inspect, select, text, update
+from sqlalchemy import MetaData, Boolean, Date, DateTime, Float, Integer, String, delete, func, inspect, select, text, type_coerce, update
 from sqlalchemy import and_
 from sqlalchemy.orm import Session, aliased, contains_eager, joinedload
 import json
@@ -27,7 +27,7 @@ from .auth import (
     require_login,
     verify_password,
 )
-from .database import Base, engine, get_db, SessionLocal
+from .database import Base, engine, get_db, SessionLocal, database_label
 from .i18n import LANG_COOKIE, LANGS, get_lang, js_dict, make_translator, normalize_lang
 from .xlsx_fast import build_xlsx
 from .listing import Page, any_column_filter, datetime_filter, like_pattern, paginate, status_filter, text_filter
@@ -36,11 +36,43 @@ from .listing import Page, any_column_filter, datetime_filter, like_pattern, pag
 Base.metadata.create_all(bind=engine)
 
 
+def _migrate_server_db(insp):
+    """PostgreSQL / MySQL: modellarda bor, bazada yo'q ustunlarni qo'shish (kelajakdagi yangilanishlar uchun).
+    Faqat NULL bo'lishi mumkin yoki standart qiymatli oddiy ustunlar qo'shiladi."""
+    from sqlalchemy.schema import CreateColumn
+
+    tables = set(insp.get_table_names())
+    for table in Base.metadata.sorted_tables:
+        if table.name not in tables:
+            continue
+        have = {c["name"] for c in insp.get_columns(table.name)}
+        for col in table.columns:
+            if col.name in have or col.primary_key:
+                continue
+            ddl = str(CreateColumn(col).compile(dialect=engine.dialect))
+            if not col.nullable and col.server_default is None:
+                default = col.default.arg if col.default is not None and not callable(col.default.arg) else None
+                if default is None:
+                    continue
+                lit = "'" + str(default).replace("'", "''") + "'" if isinstance(default, str) else str(int(default))
+                ddl = ddl.replace(" NOT NULL", "") + f" DEFAULT {lit} NOT NULL"
+            with engine.begin() as conn:
+                conn.execute(text(f"ALTER TABLE {table.name} ADD COLUMN {ddl}"))
+
+
 def migrate_db():
-    """Eski bazaga moslashuv: users.role, users.created_at, qurilmalar.status."""
+    """Eski bazaga moslashuv: users.role, users.created_at, qurilmalar.status.
+
+    Bu qadamlar eski SQLite bazalari uchun. PostgreSQL / MySQL bazasi doim joriy sxema bilan
+    (create_all) yaratiladi — ularga faqat keyinchalik qo'shilgan ustunlar qo'shiladi.
+    """
     from sqlalchemy import inspect, text
+    from .database import IS_SQLITE
 
     insp = inspect(engine)
+    if not IS_SQLITE:
+        _migrate_server_db(insp)
+        return
     if "users" in insp.get_table_names():
         cols = [c["name"] for c in insp.get_columns("users")]
         with engine.begin() as conn:
@@ -640,7 +672,10 @@ def _maydon_filter(maydon: models.QurilmaMaydon):
     V, Q = models.QurilmaQiymat, models.Qurilma
     col = V.qiymat
     if maydon.turi == "sana":
-        col = (func.substr(V.qiymat, 9, 2) + "." + func.substr(V.qiymat, 6, 2) + "." + func.substr(V.qiymat, 1, 4))
+        # String turi: SQLite/PostgreSQL'da ||, MySQL'da CONCAT() bo'lib chiqadi
+        def part(start, n):
+            return type_coerce(func.substr(V.qiymat, start, n), String)
+        col = part(9, 2) + "." + part(6, 2) + "." + part(1, 4)
 
     def build(v):
         sub = select(V.qurilma_id).where(V.maydon_id == maydon.id, col.ilike(like_pattern(v), escape="\\"))
@@ -894,7 +929,7 @@ def _status_query(db: Session, translate, as_rows: bool = False):
         .outerjoin(u_upd, T.updated_by == u_upd.id)
         .outerjoin(u_cr, T.created_by == u_cr.id)
         # Eng so'nggi faoliyat tepada; taqsimoti yo'q qurilmalar oxirida
-        .order_by(T.vaqt.desc(), Q.id.desc())
+        .order_by(T.vaqt.is_(None), T.vaqt.desc(), Q.id.desc())
     )
     if not as_rows:
         query = query.options(
@@ -2117,7 +2152,7 @@ def admin_database_overview(request: Request, db: Session = Depends(get_db)):
     tables.sort(key=lambda x: order.index(x["name"]) if x["name"] in order else 999)
     return templates.TemplateResponse(
         request, "admin_database.html",
-        context(request, tables=tables, msg=request.query_params.get("msg")),
+        context(request, tables=tables, db_label=database_label(), msg=request.query_params.get("msg")),
     )
 
 

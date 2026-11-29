@@ -1,6 +1,8 @@
 """Seriya raqami unikal testi + regressiya (inventar, tabel)."""
 import re
 import sqlite3
+
+import testdb
 from urllib.parse import unquote
 
 import requests
@@ -19,10 +21,9 @@ r = s.post(BASE + "/login", data={"login": "admin", "password": "admin"}, allow_
 check("Admin login", r.status_code == 302, f"-> {r.headers.get('Location')}")
 
 # ---------- DB holati ----------
-con = sqlite3.connect("it_hisobot.db")
+con = testdb.connect()
 cur = con.cursor()
-cur.execute("SELECT name FROM sqlite_master WHERE type='index' AND tbl_name='qurilmalar'")
-indexes = [row[0] for row in cur.fetchall()]
+indexes = testdb.index_names("qurilmalar")
 check("DB: ix_qurilmalar_seria_raqami indeksi mavjud", "ix_qurilmalar_seria_raqami" in indexes, str(indexes))
 cur.execute("SELECT inventar_raqami, seria_raqami FROM qurilmalar LIMIT 1")
 row_q = cur.fetchone()
@@ -118,7 +119,7 @@ loc = r.headers.get("Location", "")
 check("Tozalish: test qurilma o'chirildi", r.status_code == 302 and "kind=error" not in loc, loc)
 
 # Yakuniy DB holati
-con = sqlite3.connect("it_hisobot.db")
+con = testdb.connect()
 cur = con.cursor()
 # Bo'sh bazada yaratilgan bazaviy yozuvlarni o'chirish (ilova API orqali)
 for table, value in created_fixtures:

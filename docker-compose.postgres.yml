@@ -1,0 +1,37 @@
+# PostgreSQL bilan ishga tushirish (SQLite o'rniga):
+#
+#   docker compose -f docker-compose.yml -f docker-compose.postgres.yml up -d
+#   HTTPS ham kerak bo'lsa:
+#   docker compose -f docker-compose.yml -f docker-compose.https.yml -f docker-compose.postgres.yml up -d
+#
+# Parolni .env da o'zgartiring: POSTGRES_PASSWORD=...  (birinchi ishga tushirishdan OLDIN)
+# Mavjud SQLite ma'lumotini ko'chirish (konteyner ichida):
+#   docker compose -f docker-compose.yml -f docker-compose.postgres.yml exec app \
+#     python copy_db.py --from /data/it_hisobot.db --to postgresql://it_user:PAROL@db:5432/it_hisobot --force
+services:
+  db:
+    image: postgres:16
+    container_name: it-qurilmalar-db
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB: it_hisobot
+      POSTGRES_USER: it_user
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-it_parol_almashtiring}
+      TZ: ${TZ:-Asia/Tashkent}
+    volumes:
+      - it_pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U it_user -d it_hisobot"]
+      interval: 5s
+      timeout: 5s
+      retries: 20
+
+  app:
+    environment:
+      DATABASE_URL: postgresql://it_user:${POSTGRES_PASSWORD:-it_parol_almashtiring}@db:5432/it_hisobot
+    depends_on:
+      db:
+        condition: service_healthy
+
+volumes:
+  it_pgdata:

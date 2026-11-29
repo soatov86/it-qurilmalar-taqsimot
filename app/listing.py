@@ -13,6 +13,54 @@ import math
 from dataclasses import dataclass, field
 
 from sqlalchemy import String, cast, false, func, or_
+from sqlalchemy.ext.compiler import compiles
+from sqlalchemy.sql.expression import FunctionElement
+
+
+class format_datetime(FunctionElement):
+    """Sana/vaqtni matnga aylantirish — har bir baza o'z funksiyasi bilan:
+    SQLite: strftime, PostgreSQL: to_char, MySQL/MariaDB: DATE_FORMAT.
+    format_datetime(ustun, "%d.%m.%Y %H:%M:%S")  (faqat %d %m %Y %H %M %S)
+    """
+    type = String()
+    name = "format_datetime"
+    inherit_cache = True
+
+
+_PG = {"%d": "DD", "%m": "MM", "%Y": "YYYY", "%H": "HH24", "%M": "MI", "%S": "SS"}
+_MY = {"%d": "%d", "%m": "%m", "%Y": "%Y", "%H": "%H", "%M": "%i", "%S": "%s"}
+
+
+def _fmt_args(element, compiler, **kw):
+    col, fmt = list(element.clauses)
+    return compiler.process(col, **kw), fmt.value
+
+
+def _convert(fmt: str, table: dict) -> str:
+    out = fmt
+    for k, v in table.items():
+        out = out.replace(k, "\x00" + v + "\x00")  # bir marta almashtirish (masalan, %M -> MI)
+    return out.replace("\x00", "")
+
+
+@compiles(format_datetime)
+def _fd_sqlite(element, compiler, **kw):
+    col, fmt = _fmt_args(element, compiler, **kw)
+    return f"strftime('{fmt}', {col})"
+
+
+@compiles(format_datetime, "postgresql")
+def _fd_pg(element, compiler, **kw):
+    col, fmt = _fmt_args(element, compiler, **kw)
+    return f"to_char({col}, '{_convert(fmt, _PG)}')"
+
+
+@compiles(format_datetime, "mysql")
+@compiles(format_datetime, "mariadb")
+def _fd_mysql(element, compiler, **kw):
+    col, fmt = _fmt_args(element, compiler, **kw)
+    # pymysql paramstyle=format: SQL ichidagi % belgilari ikkilanadi
+    return "DATE_FORMAT({}, '{}')".format(col, _convert(fmt, _MY).replace("%", "%%"))
 
 
 def like_pattern(value: str) -> str:
@@ -32,7 +80,8 @@ def text_filter(*cols):
 def datetime_filter(col, fmt="%d.%m.%Y %H:%M:%S"):
     """Sana/vaqt ustuni: jadvalda ko'rinadigan formatda qidirish (masalan, "26.11.2026")."""
     def build(v):
-        return func.strftime(fmt, col).like(like_pattern(v), escape="\\")
+        from sqlalchemy import literal
+        return format_datetime(col, literal(fmt, literal_execute=True)).like(like_pattern(v), escape="\\")
     return build
 
 

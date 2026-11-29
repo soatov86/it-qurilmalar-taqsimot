@@ -2,6 +2,8 @@
 import re
 import sqlite3
 
+import testdb
+
 import requests
 
 BASE = "http://127.0.0.1:8000"
@@ -29,7 +31,7 @@ def save_perms(uid, **on_perms):
 
 
 def db():
-    return sqlite3.connect(DB)
+    return testdb.connect()
 
 
 LOGIN = "tarixtest1"
@@ -44,15 +46,12 @@ TABEL2 = "9902"
 def cleanup_db():
     con = db()
     # FK pragma ON: user'ga ishorali created_by/updated_by havolalarni avval nolga tushiramiz
-    for tbl in ("taqsimotlar", "xodimlar", "qurilmalar", "users"):
-        con.execute(
-            f"UPDATE {tbl} SET created_by=NULL WHERE created_by IN (SELECT id FROM users WHERE login=?)",
-            (LOGIN,),
-        )
-        con.execute(
-            f"UPDATE {tbl} SET updated_by=NULL WHERE updated_by IN (SELECT id FROM users WHERE login=?)",
-            (LOGIN,),
-        )
+    # (ID avval olinadi: MySQL "UPDATE users ... IN (SELECT ... FROM users)" ga ruxsat bermaydi)
+    row = con.execute("SELECT id FROM users WHERE login=?", (LOGIN,)).fetchone()
+    if row:
+        for tbl in ("taqsimotlar", "xodimlar", "qurilmalar", "users"):
+            con.execute(f"UPDATE {tbl} SET created_by=NULL WHERE created_by=?", (row[0],))
+            con.execute(f"UPDATE {tbl} SET updated_by=NULL WHERE updated_by=?", (row[0],))
     # Bolalardan ota-ona tartibida o'chiramiz
     con.execute("DELETE FROM permissions WHERE user_id IN (SELECT id FROM users WHERE login=?)", (LOGIN,))
     con.execute("DELETE FROM taqsimotlar WHERE qurilma_id IN (SELECT id FROM qurilmalar WHERE inventar_raqami IN (?, ?))", (INV, INV2))

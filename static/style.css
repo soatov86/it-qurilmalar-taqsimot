@@ -1505,3 +1505,4 @@ td.inline-form { display: table-cell; }
 .check-label input[type="checkbox"] { width: 16px; height: 16px; margin: 0; accent-color: var(--primary); }
 .check-label.small { font-size: 0.8rem; margin-top: 6px; color: var(--muted); }
 .check-list { gap: 6px; }
+.db-label { font-size: 0.8rem; font-weight: 500; color: var(--muted); margin-left: 8px; }

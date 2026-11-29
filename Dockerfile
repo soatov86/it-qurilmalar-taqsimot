@@ -26,7 +26,7 @@ WORKDIR /app
 COPY requirements.txt .
 RUN pip install -r requirements.txt
 
-COPY run.py .
+COPY run.py copy_db.py ./
 COPY app ./app
 COPY templates ./templates
 COPY static ./static

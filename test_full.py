@@ -3,6 +3,8 @@ Idempotent: har ishga tushirishda unikal qiymatlar ishlatiladi va
 yaratilgan test yozuvlari oxirida tozalanadi."""
 import re
 import sqlite3
+
+import testdb
 import time
 
 import requests
@@ -84,7 +86,7 @@ r = s.post(
 check("POST /taqsimot/berish", r.status_code == 302 and "kind=error" not in r.headers.get("Location", ""), f"-> {r.headers.get('Location')}")
 
 # Biz yaratgan taqsimot ID sini DB dan olamiz (yangi qurilmaning eng so'nggi yozuvi)
-con = sqlite3.connect("it_hisobot.db")
+con = testdb.connect()
 cur = con.cursor()
 cur.execute("SELECT MAX(id) FROM taqsimotlar WHERE qurilma_id = ?", (qurilma_id,))
 taqsimot_id = cur.fetchone()[0]

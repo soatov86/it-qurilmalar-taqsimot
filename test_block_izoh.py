@@ -6,6 +6,8 @@ Diqqat: haqiqiy bazada emas, nusxa yoki bo'sh bazada ishga tushiring.
 import io
 import os
 import sqlite3
+
+import testdb
 import sys
 import time
 from urllib.parse import unquote
@@ -28,7 +30,7 @@ def loc(r):
 
 
 def one(sql, *args):
-    con = sqlite3.connect(DB)
+    con = testdb.connect()
     try:
         return con.execute(sql, args).fetchone()
     finally:
@@ -84,7 +86,7 @@ r = requests.post(BASE + "/login", data={"login": LOGIN, "password": PASS}, allo
 check("1n. Faollashtirilgach yana kira oladi", r.status_code == 302 and "/login" not in loc(r), loc(r))
 
 # ===================== 2. Xodimlar izohi =====================
-con = sqlite3.connect(DB)
+con = testdb.connect()
 taken = {row[0] for row in con.execute("SELECT tabel_raqami FROM xodimlar")}
 con.close()
 n = run % 9000 + 1000

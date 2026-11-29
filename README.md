@@ -35,6 +35,8 @@ with full history, permissions, Excel export and a UI in **Uzbek, Russian and En
 - **Custom fields** — add your own device fields in *Admin → Settings* (text, date or number:
   MAC / IP address, warranty end, price, location…); they appear as filterable table columns,
   in the device form and card, and in Excel export / import
+- **SQLite, PostgreSQL or MySQL/MariaDB** — one file out of the box, or a database server via
+  `DATABASE_URL`; `copy_db.py` moves existing data; every test runs on all three in CI
 - **Active Directory / LDAP sign-in** — employees use their domain password; optional allowed
   group; first-time users are created without permissions; local accounts keep working
 - **Your organization** — logo (sidebar, sign-in page, acts), organization details, renaming or
@@ -208,6 +210,37 @@ Image tags: `latest` (newest `main`), `sha-<commit>`, and `1.2.3` / `1.2` for re
   (or `git pull` and `docker compose up -d --build` when building yourself).
 - The container runs as a non-root user and has a health check (`docker ps` shows `healthy`).
 
+### Database: SQLite, PostgreSQL or MySQL
+
+By default everything is stored in one SQLite file (`it_hisobot.db`) — nothing to install, fine for
+small and medium organizations. For many simultaneous users or a central database server, use
+**PostgreSQL** (12+) or **MySQL 8 / MariaDB 10.5+**: create an empty database and set `DATABASE_URL` in `.env`:
+
+```ini
+DATABASE_URL=postgresql://it_user:password@127.0.0.1:5432/it_hisobot
+DATABASE_URL=mysql://it_user:password@127.0.0.1:3306/it_hisobot     # or mariadb://...
+```
+
+Tables are created on the first start. MySQL/MariaDB: create the database with `CHARACTER SET utf8mb4`.
+
+**Move existing data** (SQLite → PostgreSQL / MySQL) — stop the server, then:
+
+```bash
+python copy_db.py --to postgresql://it_user:password@127.0.0.1:5432/it_hisobot
+```
+
+It copies every table into the empty target database, checks that the row counts match and never
+changes the source file (`--from` picks another source, `--force` overwrites a non-empty target).
+Then set `DATABASE_URL` and start the server again. The session key and logo stay in `DATA_DIR`.
+
+**Docker with PostgreSQL:**
+
+```bash
+docker compose -f docker-compose.yml -f docker-compose.postgres.yml up -d
+```
+
+Set `POSTGRES_PASSWORD` in `.env` before the first start. *Admin → Database* shows which database is in use.
+
 ### Active Directory / LDAP sign-in
 
 Employees can sign in with their Windows (domain) username and password.
@@ -285,6 +318,8 @@ python test_akt_qr.py
 python test_maydonlar.py
 python test_ldap_unit.py
 python test_ldap.py    # LDAP_URL=... bilan — haqiqiy LDAP server sinovi
+python test_dbcompat.py
+# PostgreSQL / MySQL: serverni va testlarni DATABASE_URL=... bilan ishga tushiring; test_copy_db.py — ko'chirish testi
 ```
 
 GitHub Actions runs the same suite on every push (Python 3.10, 3.12, 3.13).
@@ -320,6 +355,8 @@ qaytarib olish va hisobdan chiqarishni yurituvchi veb-ilova.
 - **Qo'shimcha maydonlar** — *Admin → Sozlamalar* da qurilmalar uchun o'z maydonlaringiz (matn, sana
   yoki son: MAC / IP manzil, kafolat muddati, narxi, joylashuvi…); ular jadvalda filtrli ustun,
   formada, qurilma kartasida va Excel eksport / importda chiqadi
+- **SQLite, PostgreSQL yoki MySQL/MariaDB** — standart holatda bitta fayl, yoki `DATABASE_URL` orqali
+  baza serveri; `copy_db.py` mavjud ma'lumotni ko'chiradi; CI'da barcha testlar uchala bazada o'tadi
 - **Active Directory / LDAP orqali kirish** — xodimlar domen paroli bilan kiradi; ruxsat berilgan
   guruh (ixtiyoriy); birinchi kirganlar huquqsiz yaratiladi; mahalliy hisoblar ishlayveradi
 - **Tashkilotingizga moslash** — logotip (yon panel, kirish sahifasi, dalolatnoma), tashkilot
@@ -444,6 +481,17 @@ Har bir distributiv uchun batafsil: <https://docs.docker.com/engine/install/>.
 - Korporativ proksi — *Docker Desktop → Settings → Resources → Proxies*.
 
 </details>
+
+**Ma'lumotlar bazasi: SQLite, PostgreSQL yoki MySQL.** Standart holatda hamma narsa bitta SQLite
+faylida (`it_hisobot.db`) — hech narsa o'rnatish shart emas. Ko'p foydalanuvchi bir vaqtda ishlasa yoki
+markaziy baza serveri kerak bo'lsa — **PostgreSQL** (12+) yoki **MySQL 8 / MariaDB 10.5+**: bo'sh baza
+yarating va `.env` da `DATABASE_URL` ni bering, masalan
+`DATABASE_URL=postgresql://it_user:parol@127.0.0.1:5432/it_hisobot` (yoki `mysql://...`, `mariadb://...`).
+Jadvallar birinchi ishga tushishda yaratiladi; MySQL/MariaDB bazasini `CHARACTER SET utf8mb4` bilan yarating.
+Mavjud ma'lumotni ko'chirish (serverni to'xtatib): `python copy_db.py --to postgresql://...` — barcha
+jadvallar bo'sh bazaga ko'chiriladi, qatorlar soni tekshiriladi, manba fayl o'zgarmaydi. So'ng
+`DATABASE_URL` ni yozib, serverni qayta ishga tushiring. Docker'da PostgreSQL bilan:
+`docker compose -f docker-compose.yml -f docker-compose.postgres.yml up -d` (oldin `.env` da `POSTGRES_PASSWORD`).
 
 **Active Directory / LDAP orqali kirish:** *Admin → Sozlamalar → Active Directory / LDAP* da
 server (`ldaps://dc1.example.local`), domen (`example.local`) va ixtiyoriy ruxsat berilgan guruh (DN)

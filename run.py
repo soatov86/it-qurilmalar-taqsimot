@@ -320,6 +320,9 @@ def main() -> None:
         print("  \"Kengaytirilgan\" -> \"Saytga o'tish\" ni bosing (yoki haqiqiy sertifikat bering).")
     if args.host in ("127.0.0.1", "localhost") and not in_docker:
         print("  Faqat shu kompyuterdan ochiladi. Tarmoq uchun:  --host 0.0.0.0")
+    if os.environ.get("DATABASE_URL"):
+        from app.database import database_label
+        print(f"  Baza: {database_label()}")
     print("  Birinchi kirish: admin / admin  (yoki .env dagi ADMIN_PASSWORD)")
     print("  To'xtatish: Ctrl+C")
     print("=" * 60, flush=True)

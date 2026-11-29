@@ -6,6 +6,8 @@ Diqqat: haqiqiy bazada emas, nusxa yoki bo'sh bazada ishga tushiring.
 import os
 import random
 import sqlite3
+
+import testdb
 import sys
 import time
 from urllib.parse import unquote
@@ -27,7 +29,7 @@ def loc(r):
 
 
 def one(sql, *args):
-    con = sqlite3.connect(DB)
+    con = testdb.connect()
     try:
         return con.execute(sql, args).fetchone()
     finally:
@@ -94,7 +96,7 @@ r = admin.get(BASE + f"/taqsimot/{hid}/dalolatnoma", allow_redirects=False)
 check("3h. Xodimsiz yozuv (hisobdan chiqarish) -> dalolatnoma yo'q", r.status_code == 302 and "kind=error" in loc(r), loc(r))
 
 # ===================== 4. Sozlamalar =====================
-old = dict((k, v) for k, v in sqlite3.connect(DB).execute("SELECT kalit, qiymat FROM sozlamalar").fetchall())
+old = dict((k, v) for k, v in testdb.connect().execute("SELECT kalit, qiymat FROM sozlamalar").fetchall())
 r = admin.post(BASE + "/admin/sozlamalar", data={"org_nomi": "Akt Test MChJ", "org_bolim": "IT bo'limi",
                "shahar": "Toshkent sh.", "topshiruvchi_lavozim": "Boshliq", "topshiruvchi_fio": "A. Aliyev",
                "tizim_manzili": "https://192.168.77.10/"}, allow_redirects=False)
@@ -124,13 +126,13 @@ for lang in ("ru", "en"):
 admin.get(BASE + "/lang/uz?next=/")
 
 # ===================== Tozalash =====================
-con = sqlite3.connect(DB)
+con = testdb.connect()
 con.execute("DELETE FROM sozlamalar")
 for k, v in old.items():
     con.execute("INSERT INTO sozlamalar (kalit, qiymat) VALUES (?, ?)", (k, v))
 con.commit()
 con.close()
-for (t_id,) in sqlite3.connect(DB).execute("SELECT id FROM taqsimotlar WHERE qurilma_id=? ORDER BY id DESC", (qid,)).fetchall():
+for (t_id,) in testdb.connect().execute("SELECT id FROM taqsimotlar WHERE qurilma_id=? ORDER BY id DESC", (qid,)).fetchall():
     admin.post(BASE + f"/taqsimot/{t_id}/delete", allow_redirects=False)
 admin.post(BASE + f"/qurilmalar/{qid}/delete", allow_redirects=False)
 admin.post(BASE + f"/xodimlar/{xid}/delete", allow_redirects=False)
