@@ -7,7 +7,7 @@ from fastapi.staticfiles import StaticFiles
 from fastapi.templating import Jinja2Templates
 from markupsafe import Markup
 from sqlalchemy import MetaData, Boolean, Date, DateTime, Float, Integer, String, delete, func, inspect, select, text, type_coerce, update
-from sqlalchemy import and_, case
+from sqlalchemy import and_, case, or_
 from sqlalchemy.orm import Session, aliased, contains_eager, joinedload
 import json
 import logging
@@ -3072,17 +3072,13 @@ def _inv_query(db: Session, inv: models.Inventarizatsiya, translate):
     query = db.query(R).filter(R.inv_id == inv.id).order_by(
         case((nat == "kutilmagan", 0), (nat == "topilmadi", 1), else_=2), R.topildi.desc(), R.inventar_raqami)
     # Ustunlar tartibi shablondagi bilan bir xil
+    vaqt, kim_joy = datetime_filter(R.topildi), text_filter(R.topgan, R.joy)
     filters = [
         status_filter(nat, inventar.natija_labels(inv), translate),
-        text_filter(R.inventar_raqami),
-        text_filter(R.turi),
-        text_filter(R.modeli),
+        text_filter(R.inventar_raqami, R.turi, R.modeli),       # Qurilma: raqam, turi, modeli
         text_filter(R.seria_raqami),
-        text_filter(R.xodim),
-        text_filter(R.bolim),
-        datetime_filter(R.topildi),
-        text_filter(R.topgan),
-        text_filter(R.joy),
+        text_filter(R.xodim, R.bolim),                           # Kimda edi: xodim va bo'limi
+        lambda v: or_(vaqt(v), kim_joy(v)),                      # Topildi: vaqt, kim topdi, joy
     ]
     return query, filters
 

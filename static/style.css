@@ -1656,3 +1656,19 @@ form.form-actions { margin: 0; }
 .people-name strong, .people-name small { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .people-name small { color: var(--muted); font-size: 0.78rem; }
 .people-empty { grid-column: 1 / -1; padding: 10px; text-align: center; }
+/* Inventarizatsiya natijalari: ikki qatorli ixcham kataklar */
+.inv-table td { vertical-align: middle; }
+.inv-table .inv-cell-dev, .inv-table .inv-cell-who, .inv-table .inv-cell-found { max-width: 260px; }
+.inv-table td > small, .inv-table td span + small { display: block; color: var(--muted); font-size: 0.78rem; line-height: 1.3;
+    white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.inv-table .inv-cell-dev strong, .inv-table .inv-cell-who > span { display: block; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.inv-table td:first-child { width: 1%; white-space: nowrap; }
+/* Natijalar jadvalini yig'ish / ochish */
+.inv-toggle { display: flex; align-items: center; gap: 8px; width: 100%; margin: 0 0 8px; padding: 9px 12px; cursor: pointer;
+    background: var(--surface); color: var(--text); border: 1px solid var(--border); border-radius: var(--radius); font: inherit; text-align: left; }
+.inv-toggle:hover { background: var(--surface-2); }
+.inv-toggle:focus-visible { outline: none; box-shadow: 0 0 0 3px var(--ring); }
+.inv-toggle .inv-toggle-ic { width: 16px; height: 16px; transition: transform .15s ease; transform: rotate(90deg); color: var(--muted); }
+.inv-toggle[aria-expanded="false"] .inv-toggle-ic { transform: none; }
+.inv-toggle-hint { margin-left: auto; font-size: 0.8rem; color: var(--primary-soft-text, var(--primary)); font-weight: 600; }
+body.inv-collapsed #dt-pagination { display: none; }

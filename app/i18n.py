@@ -924,6 +924,8 @@ _T = {
     "Ko'rinayotganlarni belgilash": ("Отметить видимых", "Select shown"),
     "Tozalash": ("Очистить", "Clear"),
     "va yana {0} ta": ("и ещё {0}", "and {0} more"),
+    "Yig'ish": ("Свернуть", "Collapse"),
+    "Ochish": ("Развернуть", "Expand"),
     "Tanlangan:": ("Выбрано:", "Selected:"),
     "ko'rsatilmoqda: {0}": ("показано: {0}", "shown: {0}"),
     "Hech kim topilmadi": ("Никто не найден", "Nobody found"),

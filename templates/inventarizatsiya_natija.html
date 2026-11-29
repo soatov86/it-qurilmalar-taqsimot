@@ -56,20 +56,20 @@
 </div>
 <div class="inv-progress inv-progress-lg" title="{{ st.foiz }}%"><span style="width: {{ st.foiz }}%"></span></div>
 
-<div class="card">
-    <table class="table table-data" id="table-inv" data-server="1" data-total="{{ pg.total }}" data-page="{{ pg.page }}" data-per="{{ pg.per }}">
+<button type="button" class="inv-toggle" id="inv-toggle" aria-expanded="true" aria-controls="inv-table-card">
+    {{ icon('chevron-right', 'inv-toggle-ic') }}<strong>{{ _("Qurilmalar ro'yxati") }}</strong>
+    <span class="form-hint">{{ _("{0} ta", pg.total) }}</span>
+    <span class="inv-toggle-hint">{{ _("Yig'ish") }}</span>
+</button>
+<div class="card" id="inv-table-card">
+    <table class="table table-data inv-table" id="table-inv" data-server="1" data-total="{{ pg.total }}" data-page="{{ pg.page }}" data-per="{{ pg.per }}">
         <thead>
             <tr>
                 <th><span class="col-name">{{ _("Natija") }}</span><input type="text" class="col-filter" placeholder="{{ _('Filtr') }}" autocomplete="off"></th>
-                <th><span class="col-name">{{ _("Inventar raqami") }}</span><input type="text" class="col-filter" placeholder="{{ _('Filtr') }}" autocomplete="off"></th>
-                <th><span class="col-name">{{ _("Turi") }}</span><input type="text" class="col-filter" placeholder="{{ _('Filtr') }}" autocomplete="off"></th>
-                <th><span class="col-name">{{ _("Modeli") }}</span><input type="text" class="col-filter" placeholder="{{ _('Filtr') }}" autocomplete="off"></th>
+                <th><span class="col-name">{{ _("Qurilma") }}</span><input type="text" class="col-filter" placeholder="{{ _('Filtr') }}" autocomplete="off"></th>
                 <th><span class="col-name">{{ _("Seria raqami") }}</span><input type="text" class="col-filter" placeholder="{{ _('Filtr') }}" autocomplete="off"></th>
                 <th><span class="col-name">{{ _("Kimda edi") }}</span><input type="text" class="col-filter" placeholder="{{ _('Filtr') }}" autocomplete="off"></th>
-                <th><span class="col-name">{{ _("Bo'lim") }}</span><input type="text" class="col-filter" placeholder="{{ _('Filtr') }}" autocomplete="off"></th>
-                <th><span class="col-name">{{ _("Topilgan vaqti") }}</span><input type="text" class="col-filter" placeholder="{{ _('Filtr') }}" autocomplete="off"></th>
-                <th><span class="col-name">{{ _("Kim topdi") }}</span><input type="text" class="col-filter" placeholder="{{ _('Filtr') }}" autocomplete="off"></th>
-                <th><span class="col-name">{{ _("Joy") }}</span><input type="text" class="col-filter" placeholder="{{ _('Filtr') }}" autocomplete="off"></th>
+                <th><span class="col-name">{{ _("Topildi") }}</span><input type="text" class="col-filter" placeholder="{{ _('Filtr') }}" autocomplete="off"></th>
                 {% if ochiq and can_scan %}<th>{{ _("Amallar") }}</th>{% endif %}
             </tr>
         </thead>
@@ -77,15 +77,13 @@
             {% for r in pg.items %}{% set n = natija(r) %}
             <tr>
                 <td><span class="badge inv-n-{{ 'kutilmoqda' if (n == 'topilmadi' and ochiq) else n }}">{{ _(natija_labels[n]) }}</span></td>
-                <td>{% if r.qurilma_id %}<a href="/q/{{ r.qurilma_id }}"><strong>{{ r.inventar_raqami }}</strong></a>{% else %}<strong>{{ r.inventar_raqami }}</strong>{% endif %}</td>
-                <td>{{ r.turi }}</td>
-                <td>{{ r.modeli }}</td>
-                <td>{{ r.seria_raqami }}</td>
-                <td>{{ r.xodim or (_("Omborda") if r.status == 'qaytarilgan' else (_("Hisobdan chiqarilgan") if r.status == 'hisobdan_chiqarilgan' else '—')) }}</td>
-                <td>{{ r.bolim or '—' }}</td>
-                <td class="nowrap">{{ r.topildi|vaqt }}</td>
-                <td>{{ r.topgan or '—' }}</td>
-                <td>{{ r.joy or '—' }}</td>
+                <td class="inv-cell-dev">{% if r.qurilma_id %}<a href="/q/{{ r.qurilma_id }}"><strong>{{ r.inventar_raqami }}</strong></a>{% else %}<strong>{{ r.inventar_raqami }}</strong>{% endif %}
+                    <small title="{{ r.turi }} · {{ r.modeli }}">{{ r.turi }} · {{ r.modeli }}</small></td>
+                <td class="nowrap">{{ r.seria_raqami }}</td>
+                <td class="inv-cell-who">{% set kim = r.xodim or (_("Omborda") if r.status == 'qaytarilgan' else (_("Hisobdan chiqarilgan") if r.status == 'hisobdan_chiqarilgan' else '—')) %}
+                    <span title="{{ kim }}">{{ kim }}</span>{% if r.bolim %}<small title="{{ r.bolim }}">{{ r.bolim }}</small>{% endif %}</td>
+                <td class="inv-cell-found">{% if r.topildi %}<span class="nowrap">{{ r.topildi|vaqt }}</span>
+                    <small title="{{ [r.topgan, r.joy]|select|join(' · ') }}">{{ [r.topgan, r.joy]|select|join(' · ') }}</small>{% else %}—{% endif %}</td>
                 {% if ochiq and can_scan %}
                 <td class="actions-cell">
                     {% if r.topildi %}
@@ -98,11 +96,29 @@
                 {% endif %}
             </tr>
             {% else %}
-            <tr><td colspan="11" class="empty-text">{{ _("Hech narsa topilmadi") }}</td></tr>
+            <tr><td colspan="6" class="empty-text">{{ _("Hech narsa topilmadi") }}</td></tr>
             {% endfor %}
         </tbody>
     </table>
 </div>
+<script>
+initDataTable('inv', 25);
+(function () {  // Jadvalni yig'ish / ochish (holat eslab qolinadi; filtr bilan ochilsa — doim ochiq)
+    var btn = document.getElementById('inv-toggle'), card = document.getElementById('inv-table-card'),
+        hint = btn.querySelector('.inv-toggle-hint'), KEY = 'inv-table-collapsed';
+    function set(collapsed, save) {
+        card.classList.toggle('hidden', collapsed);
+        document.body.classList.toggle('inv-collapsed', collapsed);
+        btn.setAttribute('aria-expanded', collapsed ? 'false' : 'true');
+        hint.textContent = collapsed ? t('Ochish') : t("Yig'ish");
+        if (save) { try { localStorage.setItem(KEY, collapsed ? '1' : '0'); } catch (e) {} }
+    }
+    var filtered = /[?&]f\d+=/.test(location.search), saved = '0';
+    try { saved = localStorage.getItem(KEY) || '0'; } catch (e) {}
+    set(saved === '1' && !filtered, false);
+    btn.addEventListener('click', function () { set(!card.classList.contains('hidden'), true); });
+})();
+</script>
 
 {% if can_manage and ochiq %}
 <details class="card inv-people" id="ishtirokchilar">
