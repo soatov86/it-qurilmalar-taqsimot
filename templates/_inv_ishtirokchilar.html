@@ -1,14 +1,71 @@
 {# Inventarizatsiya ishtirokchilari (skanerlay oladiganlar) — boshlash oynasi va natijalar sahifasi uchun.
-   Kerakli o'zgaruvchilar: skanerlovchilar; ixtiyoriy: tanlangan (user id ro'yxati) #}
+   Kerakli o'zgaruvchilar: skanerlovchilar; ixtiyoriy: tanlangan (user id ro'yxati).
+   Adminlar ro'yxatda yo'q — ular har doim skanerlay oladi. #}
 {% set tanlangan = tanlangan or [] %}
-{% if skanerlovchilar %}
-<div class="check-grid people-grid">
-    {% for u in skanerlovchilar %}
-    <label class="check-label"><input type="checkbox" name="ishtirokchi" value="{{ u.id }}" {{ 'checked' if u.id in tanlangan }}>
-        {{ u.login }}{% if u.full_name %} <span class="form-hint">— {{ u.full_name }}</span>{% endif %}{% if u.role == 'admin' %} <span class="badge badge-admin">{{ _("Admin") }}</span>{% endif %}</label>
-    {% endfor %}
+{% set oddiy = skanerlovchilar|rejectattr('role', 'equalto', 'admin')|list %}
+{% if oddiy %}
+<div class="people-picker">
+    <div class="people-tools">
+        <input type="search" class="people-search" placeholder="{{ _('Qidirish: login, ism, tabel, telefon, izoh') }}" aria-label="{{ _('Qidirish: login, ism, tabel, telefon, izoh') }}" autocomplete="off">
+        <label class="check-label small people-only"><input type="checkbox" class="people-only-sel"> {{ _("Faqat tanlanganlar") }}</label>
+        <button type="button" class="btn btn-sm btn-secondary people-all">{{ _("Ko'rinayotganlarni belgilash") }}</button>
+        <button type="button" class="btn btn-sm btn-secondary people-none">{{ _("Tozalash") }}</button>
+    </div>
+    <div class="people-count form-hint">{{ _("Tanlangan:") }} <strong class="people-n">0</strong> / {{ oddiy|length }}<span class="people-shown"></span></div>
+    <div class="people-list">
+        {% for u in oddiy|sort(attribute='login') %}
+        {% set extra = [u.tabel_raqami, u.telefon]|select|join(' · ') %}
+        <label class="people-item" title="{{ u.izoh or '' }}"
+               data-q="{{ [u.login, u.full_name, u.tabel_raqami, u.telefon, u.izoh, 'ad ldap active directory' if u.auth_source == 'ldap' else '']|select|join(' ')|lower }}">
+            <input type="checkbox" name="ishtirokchi" value="{{ u.id }}" {{ 'checked' if u.id in tanlangan }}>
+            <span class="people-name"><strong>{{ u.login }}{% if u.auth_source == 'ldap' %} <span class="badge badge-user">AD</span>{% endif %}</strong>{% if u.full_name %}<small>{{ u.full_name }}</small>{% endif %}{% if extra %}<small>{{ extra }}</small>{% endif %}</span>
+        </label>
+        {% endfor %}
+        <div class="people-empty empty-text hidden">{{ _("Hech kim topilmadi") }}</div>
+    </div>
+    <small class="form-hint">{{ _("Adminlar ro'yxatda yo'q — ular har doim skanerlay oladi.") }}</small>
 </div>
+{% else %}
+<small class="form-hint">{{ _("Skanerlash huquqi bor oddiy foydalanuvchi yo'q (adminlar har doim skanerlay oladi). Huquq berish: Admin panel → Huquqlar → Inventarizatsiya → \"Skanerlash\".") }}</small>
 {% endif %}
-{% if not skanerlovchilar|rejectattr('role', 'equalto', 'admin')|list %}
-<small class="form-hint">{{ _("Oddiy foydalanuvchilarga skanerlash uchun Admin panel → Huquqlar → Inventarizatsiya → \"Skanerlash\" ni bering.") }}</small>
-{% endif %}
+<script>
+(function () {
+    if (window.__peoplePicker) return;
+    window.__peoplePicker = true;
+    function init(p) {
+        var q = p.querySelector('.people-search'), only = p.querySelector('.people-only-sel'),
+            items = Array.from(p.querySelectorAll('.people-item')), n = p.querySelector('.people-n'),
+            shown = p.querySelector('.people-shown'), empty = p.querySelector('.people-empty');
+        function update() {
+            var s = q.value.trim().toLowerCase(), words = s.split(/\s+/).filter(Boolean), vis = 0, sel = 0;
+            items.forEach(function (it) {
+                var box = it.querySelector('input'),
+                    ok = words.every(function (w) { return it.dataset.q.indexOf(w) >= 0; }) && (!only.checked || box.checked);
+                it.classList.toggle('hidden', !ok);
+                it.classList.toggle('is-on', box.checked);
+                if (ok) vis++;
+                if (box.checked) sel++;
+            });
+            n.textContent = sel;
+            shown.textContent = (s || only.checked) ? ' · ' + t('ko\'rsatilmoqda: {0}', vis) : '';
+            empty.classList.toggle('hidden', vis > 0);
+        }
+        q.addEventListener('input', update);
+        // Qidiruvda Enter formani yubormasin
+        q.addEventListener('keydown', function (e) { if (e.key === 'Enter') e.preventDefault(); });
+        only.addEventListener('change', update);
+        p.addEventListener('change', function (e) { if (e.target.name === 'ishtirokchi') update(); });
+        p.querySelector('.people-all').addEventListener('click', function () {
+            items.forEach(function (it) { if (!it.classList.contains('hidden')) it.querySelector('input').checked = true; });
+            update();
+        });
+        p.querySelector('.people-none').addEventListener('click', function () {
+            items.forEach(function (it) { it.querySelector('input').checked = false; });
+            update();
+        });
+        update();
+    }
+    function run() { document.querySelectorAll('.people-picker').forEach(init); }
+    if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', run); else run();
+})();
+</script>

@@ -1639,3 +1639,20 @@ form.form-actions { margin: 0; }
 .people-grid { grid-template-columns: repeat(auto-fill, minmax(240px, 1fr)); }
 .people-grid .check-label { flex-wrap: wrap; align-items: baseline; row-gap: 2px; }
 .people-grid .check-label input { align-self: center; }
+/* Ishtirokchilarni tanlash (ko'p foydalanuvchi uchun) */
+.people-picker { display: grid; gap: 8px; }
+.people-tools { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+.people-search { flex: 1 1 220px; min-width: 0; padding: 7px 10px; border: 1px solid var(--border-strong); border-radius: var(--radius-sm); background: var(--surface); color: var(--text); }
+.people-search:focus { outline: none; border-color: var(--primary); box-shadow: 0 0 0 3px var(--ring); }
+.people-tools .people-only { margin: 0; white-space: nowrap; }
+.people-list { max-height: 280px; overflow-y: auto; border: 1px solid var(--border); border-radius: var(--radius-sm); padding: 4px;
+    display: grid; grid-template-columns: repeat(auto-fill, minmax(220px, 1fr)); gap: 2px; align-content: start; background: var(--surface); }
+.people-item { display: flex; align-items: center; gap: 8px; padding: 6px 8px; border-radius: 6px; cursor: pointer; min-width: 0; }
+.people-item:hover { background: var(--surface-3); }
+.people-item.is-on { background: var(--primary-soft); }
+.people-item.hidden { display: none; }
+.people-item input { width: 16px; height: 16px; margin: 0; flex: none; accent-color: var(--primary); }
+.people-name { display: flex; flex-direction: column; min-width: 0; line-height: 1.25; }
+.people-name strong, .people-name small { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.people-name small { color: var(--muted); font-size: 0.78rem; }
+.people-empty { grid-column: 1 / -1; padding: 10px; text-align: center; }

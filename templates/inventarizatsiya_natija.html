@@ -14,7 +14,7 @@
     </div>
 </div>
 
-<p class="page-hint">{{ _("Boshlangan:") }} {{ inv.boshlangan|vaqt }}{% if inv.yakunlangan %} · {{ _("Yakunlangan:") }} {{ inv.yakunlangan|vaqt }}{% endif %} · {{ filtr_text }}{% if inv.created_by_user %} · {{ inv.created_by_user.login }}{% endif %}<br>{{ _("Kim skanerlaydi:") }} {% if ishtirokchilar %}<strong>{{ ishtirokchilar|map(attribute='login')|join(', ') }}</strong>{% else %}{{ _("skanerlash huquqi borlarning hammasi") }}{% endif %}{% if inv.izoh %}<br>{{ inv.izoh }}{% endif %}</p>
+<p class="page-hint">{{ _("Boshlangan:") }} {{ inv.boshlangan|vaqt }}{% if inv.yakunlangan %} · {{ _("Yakunlangan:") }} {{ inv.yakunlangan|vaqt }}{% endif %} · {{ filtr_text }}{% if inv.created_by_user %} · {{ inv.created_by_user.login }}{% endif %}<br>{{ _("Kim skanerlaydi:") }} {% if ishtirokchilar %}<strong>{% set nomlar = ishtirokchilar|map(attribute='login')|list %}{{ nomlar[:5]|join(', ') }}{% if nomlar|length > 5 %} {{ _("va yana {0} ta", nomlar|length - 5) }}{% endif %}</strong>{% else %}{{ _("skanerlash huquqi borlarning hammasi") }}{% endif %}{% if inv.izoh %}<br>{{ inv.izoh }}{% endif %}</p>
 
 {% if msg %}
 <div class="alert {{ 'alert-error' if request.query_params.get('kind') == 'error' else 'alert-success' }}">{{ _(msg) }}</div>
@@ -106,7 +106,7 @@
 
 {% if can_manage and ochiq %}
 <details class="card inv-people" id="ishtirokchilar">
-    <summary><strong>{{ _("Kim skanerlaydi") }}</strong> — {% if ishtirokchilar %}{{ ishtirokchilar|map(attribute='login')|join(', ') }}{% else %}{{ _("skanerlash huquqi borlarning hammasi") }}{% endif %}</summary>
+    <summary><strong>{{ _("Kim skanerlaydi") }}</strong> — {% if ishtirokchilar %}{% set nomlar = ishtirokchilar|map(attribute='login')|list %}{{ nomlar[:5]|join(', ') }}{% if nomlar|length > 5 %} {{ _("va yana {0} ta", nomlar|length - 5) }}{% endif %}{% else %}{{ _("skanerlash huquqi borlarning hammasi") }}{% endif %}</summary>
     <form method="post" action="/inventarizatsiya/{{ inv.id }}/ishtirokchilar">
         <p class="form-hint">{{ _("Hech kim tanlanmasa — skanerlash huquqi borlarning hammasi skanerlaydi. Adminlar har doim skanerlay oladi.") }}</p>
         {% set tanlangan = ishtirokchilar|map(attribute='id')|list %}
