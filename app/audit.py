@@ -89,7 +89,28 @@ FIELD_LABELS = {
     "topshiruvchi_fio": "F.I.Sh.",
     "tizim_manzili": "Tizim manzili (QR kodlar uchun)",
     "logo": "Logotip",
+    # AD / LDAP sozlamalari
+    "ldap_yoqilgan": "AD/LDAP orqali kirishni yoqish",
+    "ldap_rejim": "Server turi",
+    "ldap_server": "Server manzili",
+    "ldap_domen": "Domen",
+    "ldap_base_dn": "Qidiruv bazasi (Base DN)",
+    "ldap_bind_dn": "Xizmat hisobi (Bind DN)",
+    "ldap_bind_parol": "Xizmat hisobi paroli",
+    "ldap_filtr": "Foydalanuvchi filtri (ixtiyoriy)",
+    "ldap_guruh": "Ruxsat berilgan guruh (ixtiyoriy)",
+    "ldap_starttls": "ldap:// ulanishda StartTLS ishlatish",
+    "ldap_sert_tekshir": "Server sertifikatini tekshirish",
+    "ldap_avto": "Birinchi kirganda foydalanuvchini avtomatik yaratish (huquqlarsiz — admin keyin beradi)",
+    # Zaxira va audit sozlamalari
+    "zaxira_avto": "Har kuni avtomatik zaxira olish",
+    "zaxira_soat": "Soat",
+    "zaxira_saqlash": "Nechta avtomatik zaxira saqlansin",
+    "audit_saqlash_kun": "Audit jurnali saqlanadigan muddat (kun)",
 }
+
+# "1" / "" ko'rinishidagi belgi (checkbox) sozlamalari — Ha / Yo'q
+_FLAG_SETTINGS = {"ldap_yoqilgan", "ldap_starttls", "ldap_sert_tekshir", "ldap_avto", "zaxira_avto"}
 
 _IGNORE = {"id", "created_at", "updated_at", "created_by", "updated_by"}
 _SECRET = "•••"
@@ -468,8 +489,16 @@ def field_label(key: str, translate) -> str:
 
 
 def value_label(key: str, v, translate) -> str:
+    if key in _FLAG_SETTINGS:
+        return translate("Ha") if v == "1" else translate("Yo'q")
     if v is None or v == "":
         return "—"
+    if key == "ldap_rejim":
+        return {"ad": "Active Directory", "ldap": "LDAP"}.get(v, v)
+    if key == "zaxira_soat":
+        return f"{v:0>2}:00"
+    if key == "audit_saqlash_kun" and str(v) == "0":
+        return translate("cheksiz")
     if isinstance(v, bool):
         return translate("Ha") if v else translate("Yo'q")
     if key == "status":

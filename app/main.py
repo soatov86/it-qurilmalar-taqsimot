@@ -559,8 +559,9 @@ def login_submit(
         )
     # Parol eski formatda (SHA-256) bo'lsa, yangi KDF (scrypt) bilan shaffof qayta hash qilish
     if user.auth_source != "ldap" and needs_rehash(user.password_hash):
-        user.password_hash = hash_password(password)
-        db.commit()
+        with audit.suppressed(db):  # format yangilanishi — parol o'zgarmadi, jurnalga yozilmaydi
+            user.password_hash = hash_password(password)
+            db.commit()
     reset_failed_logins(ip)
     audit.set_actor(db, user, ip)
     audit.log_commit(db, "kirish", "foydalanuvchi", user.id, user.login)
@@ -2476,7 +2477,7 @@ def admin_zaxira_create(request: Request, db: Session = Depends(get_db)):
         z = backup.create_backup("manual")
     except Exception as e:  # noqa: BLE001
         return _zaxira_err(request, e)
-    audit.log_commit(db, "zaxira", "zaxira", None, z.name, {"fayl": [None, z.name]})
+    audit.log_commit(db, "zaxira", "zaxira", None, z.name)
     _ = make_translator(get_lang(request))
     return _zaxira_redirect(_("Zaxira nusxa olindi: {0}", z.name))
 

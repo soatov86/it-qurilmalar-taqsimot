@@ -756,6 +756,7 @@ _T = {
     "Qo'shimcha maydon": ("Дополнительное поле", "Custom field"),
     "Qurilma turi": ("Тип устройства", "Device type"),
     "Tiklashdan oldingi zaxira": ("Копия перед восстановлением", "Backup before restore"),
+    "cheksiz": ("бессрочно", "forever"),
 }
 
 # Tez qidirish uchun: til -> {uz: tarjima}

@@ -386,7 +386,7 @@ def auto_tick(now: datetime | None = None) -> Zaxira | None:
             made = create_backup("auto", now)
             db = SessionLocal()
             try:
-                audit.log_commit(db, "zaxira", "zaxira", nomi=made.name, ozgarishlar={"fayl": [None, made.name]})
+                audit.log_commit(db, "zaxira", "zaxira", nomi=made.name)
             finally:
                 db.close()
             autos = [z for z in list_backups() if z.kind == "auto"]

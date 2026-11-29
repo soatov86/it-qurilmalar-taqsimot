@@ -1522,7 +1522,7 @@ td.inline-form { display: table-cell; }
 .filter-chip .chip-x:hover { opacity: 1; }
 .audit-table td { vertical-align: top; }
 .audit-table td.nowrap { white-space: nowrap; }
-.audit-nomi { max-width: 260px; overflow-wrap: anywhere; }
+.audit-nomi { min-width: 140px; max-width: 260px; overflow-wrap: break-word; }
 .audit-changes { font-size: 12.5px; line-height: 1.5; min-width: 300px; max-width: 480px; }
 .audit-changes .ch { overflow-wrap: anywhere; }
 .audit-changes .ch-f { color: var(--muted); }
