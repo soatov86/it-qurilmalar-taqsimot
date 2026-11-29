@@ -298,6 +298,23 @@ _T = {
         "(История устройств): «Добавить» = выдача/возврат/списание (новая запись), «Изменить» = полное редактирование записи (устройство/сотрудник/время/комментарий), «Удалить» = удаление записи (любой, включая последнюю).",
         "(Device history): \"Add\" = issue/return/write off (new record), \"Edit\" = fully edit a record (device/employee/time/comment), \"Delete\" = delete a record (any, including the latest)."),
 
+    # ---------- Foydalanuvchini bloklash ----------
+    "Holat": ("Состояние", "State"),
+    "Faol": ("Активен", "Active"),
+    "Bloklangan": ("Заблокирован", "Blocked"),
+    "Bloklash": ("Заблокировать", "Block"),
+    "Faollashtirish": ("Разблокировать", "Unblock"),
+    "\"{0}\" foydalanuvchisini bloklaysizmi? U tizimga kira olmaydi.": (
+        "Заблокировать пользователя «{0}»? Он не сможет войти в систему.",
+        "Block user \"{0}\"? They won't be able to sign in."),
+    "O'z hisobingizni bloklay olmaysiz": ("Нельзя заблокировать собственную учётную запись", "You cannot block your own account"),
+    "Oxirgi faol adminni bloklay olmaysiz": ("Нельзя заблокировать последнего активного администратора", "You cannot block the last active admin"),
+    "Foydalanuvchi faollashtirildi": ("Пользователь разблокирован", "User unblocked"),
+    "Foydalanuvchi bloklandi": ("Пользователь заблокирован", "User blocked"),
+    "Hisobingiz o'chirilgan. Administratorga murojaat qiling.": (
+        "Ваша учётная запись заблокирована. Обратитесь к администратору.",
+        "Your account has been blocked. Please contact an administrator."),
+
     # ---------- Exceldan import ----------
     "Amal": ("Действие", "Action"),
     "Exceldan import": ("Импорт из Excel", "Import from Excel"),

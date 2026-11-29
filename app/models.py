@@ -137,6 +137,7 @@ class Xodim(Base):
     telefon = Column(String(30), nullable=True)
     bo_lim_kodi = Column(String(30), nullable=False)
     bo_lim_nomi = Column(String(150), nullable=False)
+    izoh = Column(Text, nullable=True)
     created_at = Column(DateTime, default=datetime.utcnow)
     updated_at = Column(DateTime, default=datetime.utcnow, onupdate=datetime.utcnow)
     created_by = Column(Integer, ForeignKey("users.id"), nullable=True)

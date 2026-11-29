@@ -1017,6 +1017,9 @@ body.has-pag .container > .card:has(.table-data) { flex: 1 1 auto; margin-bottom
 .form-group select:disabled,
 .form-group textarea:disabled { background: var(--surface-3); color: var(--muted); cursor: not-allowed; box-shadow: none; }
 
+/* Bloklangan foydalanuvchi qatori — xiralashgan (amal tugmalari to'liq ko'rinadi) */
+.table tbody tr.row-disabled td:not(.actions-cell) { opacity: 0.55; }
+
 /* ===== Exceldan import oynasi ===== */
 .import-modal { max-width: 600px; }
 .file-drop {

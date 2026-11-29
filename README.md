@@ -31,7 +31,8 @@ with full history, permissions, Excel export and a UI in **Uzbek, Russian and En
 - **Excel import** — employees, devices, users and device history (issue / return / write-off).
   Column headers may be in Uzbek, Russian or English; all rows are validated first and
   **nothing is changed if any row has an error**. A template can be downloaded from each page.
-- **Users & permissions** — admin / user roles, view / add / edit / delete per page
+- **Users & permissions** — admin / user roles, view / add / edit / delete per page;
+  users can be **blocked** (sign-in and open sessions stop immediately) and unblocked
 - **Database console** (admins only) — browse and edit tables, run SQL
 - **3 languages** — O'zbekcha, Русский, English (switch in one click)
 - Light / dark theme, collapsible sidebar, mobile-friendly
@@ -96,6 +97,7 @@ python test_page_perms.py
 python test_tarix_perms.py
 python test_unique.py
 python test_import.py
+python test_block_izoh.py
 ```
 
 GitHub Actions runs the same suite on every push (Python 3.10, 3.12, 3.13).
@@ -128,7 +130,8 @@ qaytarib olish va hisobdan chiqarishni yurituvchi veb-ilova.
   (berish / qaytarish / hisobdan chiqarish). Ustun nomlari o'zbek, rus yoki ingliz tilida
   bo'lishi mumkin; avval hamma qator tekshiriladi va **bitta xato bo'lsa ham hech narsa
   o'zgartirilmaydi**. Har bir sahifadan shablon yuklab olish mumkin.
-- **Foydalanuvchilar va huquqlar** — admin / user rollari, har bir sahifa uchun alohida huquqlar
+- **Foydalanuvchilar va huquqlar** — admin / user rollari, har bir sahifa uchun alohida huquqlar;
+  foydalanuvchini **bloklash** (tizimga kira olmaydi, ochiq sessiyasi ham to'xtaydi) va qayta faollashtirish
 - **Ma'lumotlar bazasi boshqaruvi** (faqat admin) — jadvallarni ko'rish, tahrirlash, SQL so'rov
 - **3 til** — O'zbekcha, Русский, English
 - Yorug' / qorong'u tema, yig'iladigan yon panel, telefonga moslashgan dizayn

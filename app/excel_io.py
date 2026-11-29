@@ -156,6 +156,7 @@ XODIM_FIELDS = {
     "telefon": ["Telefon raqam", "Telefon"],
     "kod": ["Bo'lim kodi"],
     "nom": ["Bo'lim nomi"],
+    "izoh": ["Izoh"],
 }
 XODIM_REQUIRED = ["tabel", "ism", "kod", "nom"]
 
@@ -174,6 +175,9 @@ def import_xodimlar(db, data: bytes, user_id: int, can_edit: bool):
         _check_len(errors, row_no, v["telefon"], 30, "Telefon raqam")
         _check_len(errors, row_no, v["kod"], 30, "Bo'lim kodi")
         _check_len(errors, row_no, v["nom"], 150, "Bo'lim nomi")
+        _check_len(errors, row_no, v["izoh"], 1000, "Izoh")
+        # "Izoh" ustuni faylda bo'lmasa, mavjud izoh o'zgarmaydi
+        v["_has_izoh"] = "izoh" in r
         if v["tabel"]:
             if v["tabel"] in seen:
                 errors.append((row_no, "Tabel raqami '{0}' faylda takrorlangan ({1}-qatorda ham bor)", (v["tabel"], seen[v["tabel"]])))
@@ -190,11 +194,14 @@ def import_xodimlar(db, data: bytes, user_id: int, can_edit: bool):
         x = existing.get(v["tabel"])
         if x is None:
             db.add(models.Xodim(tabel_raqami=v["tabel"], ism_familiyasi=v["ism"], telefon=v["telefon"] or None,
-                                bo_lim_kodi=v["kod"], bo_lim_nomi=v["nom"], created_by=user_id))
+                                bo_lim_kodi=v["kod"], bo_lim_nomi=v["nom"], izoh=v["izoh"] or None,
+                                created_by=user_id))
             added += 1
         else:
             x.ism_familiyasi, x.telefon = v["ism"], v["telefon"] or None
             x.bo_lim_kodi, x.bo_lim_nomi = v["kod"], v["nom"]
+            if v["_has_izoh"]:
+                x.izoh = v["izoh"] or None
             x.updated_at, x.updated_by = now, user_id
             updated += 1
     db.commit()

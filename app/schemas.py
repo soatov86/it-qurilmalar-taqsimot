@@ -12,6 +12,7 @@ class XodimBase(BaseModel):
     telefon: Optional[str] = Field(None, max_length=30)
     bo_lim_kodi: str = Field(..., max_length=30)
     bo_lim_nomi: str = Field(..., max_length=150)
+    izoh: Optional[str] = Field(None, max_length=1000)
 
 
 class XodimCreate(XodimBase):
@@ -24,6 +25,7 @@ class XodimUpdate(BaseModel):
     telefon: Optional[str] = Field(None, max_length=30)
     bo_lim_kodi: Optional[str] = None
     bo_lim_nomi: Optional[str] = None
+    izoh: Optional[str] = Field(None, max_length=1000)
 
 
 # ---------- Qurilma ----------

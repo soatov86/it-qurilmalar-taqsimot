@@ -33,6 +33,7 @@
                 <th><span class="col-name">{{ _("Tabel raqami") }}</span><input type="text" class="col-filter" placeholder="{{ _('Filtr') }}" autocomplete="off"></th>
                 <th><span class="col-name">{{ _("Telefon") }}</span><input type="text" class="col-filter" placeholder="{{ _('Filtr') }}" autocomplete="off"></th>
                 <th><span class="col-name">{{ _("Rol") }}</span><input type="text" class="col-filter" placeholder="{{ _('Filtr') }}" autocomplete="off"></th>
+                <th><span class="col-name">{{ _("Holat") }}</span><input type="text" class="col-filter" placeholder="{{ _('Filtr') }}" autocomplete="off"></th>
                 <th><span class="col-name">{{ _("Huquqlar") }}</span><input type="text" class="col-filter" placeholder="{{ _('Filtr') }}" autocomplete="off"></th>
                 <th><span class="col-name">{{ _("Izoh") }}</span><input type="text" class="col-filter" placeholder="{{ _('Filtr') }}" autocomplete="off"></th>
                 <th><span class="col-name">{{ _("Foydalanuvchi") }}</span><input type="text" class="col-filter" placeholder="{{ _('Filtr') }}" autocomplete="off"></th>
@@ -41,7 +42,7 @@
         </thead>
         <tbody>
             {% for u, perm_count in user_info %}
-            <tr>
+            <tr{% if u.is_active is false %} class="row-disabled"{% endif %}>
                 <td><strong>{{ u.login }}</strong></td>
                 <td>{{ u.full_name or '—' }}</td>
                 <td>{{ u.tabel_raqami or '—' }}</td>
@@ -51,6 +52,13 @@
                     <span class="badge badge-admin">{{ _("Admin") }}</span>
                     {% else %}
                     <span class="badge badge-user">{{ _("User") }}</span>
+                    {% endif %}
+                </td>
+                <td>
+                    {% if u.is_active is false %}
+                    <span class="badge badge-qaytarilgan">{{ _("Bloklangan") }}</span>
+                    {% else %}
+                    <span class="badge badge-bosh">{{ _("Faol") }}</span>
                     {% endif %}
                 </td>
                 <td>
@@ -70,6 +78,15 @@
                             title="{{ _('Parolni yangilash') }}" aria-label="{{ _('Parolni yangilash') }}"
                             onclick="openPassModal(this)">{{ icon('key') }}</button>
                     {% if u.id != current_admin_id %}
+                    {% if u.is_active is false %}
+                    <button class="btn btn-sm btn-primary" title="{{ _('Faollashtirish') }}" aria-label="{{ _('Faollashtirish') }}"
+                            data-id="{{ u.id }}" data-login="{{ u.login }}" data-active="0"
+                            onclick="toggleUser(this)">{{ icon('user-check') }}</button>
+                    {% else %}
+                    <button class="btn btn-sm btn-danger" title="{{ _('Bloklash') }}" aria-label="{{ _('Bloklash') }}"
+                            data-id="{{ u.id }}" data-login="{{ u.login }}" data-active="1"
+                            onclick="toggleUser(this)">{{ icon('user-x') }}</button>
+                    {% endif %}
                     <button class="btn btn-sm btn-warning" title="{{ _('Tahrirlash') }}"
                             data-id="{{ u.id }}" data-login="{{ u.login }}" data-full-name="{{ u.full_name or '' }}" data-role="{{ u.role }}"
                             data-tabel="{{ u.tabel_raqami or '' }}" data-telefon="{{ u.telefon or '' }}" data-izoh="{{ u.izoh or '' }}"
@@ -216,6 +233,16 @@ function openPassModal(btn) {
 }
 function closeModal(id) {
     document.getElementById(id).classList.add('hidden');
+}
+// Bloklash so'rovi tasdiqlanadi; faollashtirish darhol bajariladi
+function toggleUser(btn) {
+    const d = btn.dataset;
+    if (d.active === '1' && !confirm(t("\"{0}\" foydalanuvchisini bloklaysizmi? U tizimga kira olmaydi.", d.login))) return;
+    const form = document.createElement('form');
+    form.method = 'POST';
+    form.action = `/admin/users/${d.id}/toggle_active`;
+    document.body.appendChild(form);
+    form.submit();
 }
 function deleteUser(btn) {
     const id = btn.dataset.id, login = btn.dataset.login;

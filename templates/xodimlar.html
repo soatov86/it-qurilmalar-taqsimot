@@ -15,7 +15,7 @@
 </div>
 {% if perms.xodimlar.add %}
 {{ import_modal('import-modal', '/xodimlar/import', '/xodimlar/shablon',
-                ["Tabel raqami", "Ism familiyasi", "Telefon raqam", "Bo'lim kodi", "Bo'lim nomi"],
+                ["Tabel raqami", "Ism familiyasi", "Telefon raqam", "Bo'lim kodi", "Bo'lim nomi", "Izoh"],
                 ["Tabel raqami", "Ism familiyasi", "Bo'lim kodi", "Bo'lim nomi"],
                 _("Yangi tabel raqamli xodimlar qo'shiladi, mavjudlari yangilanadi.")) }}
 {{ import_script() }}
@@ -50,6 +50,10 @@
                 <label>{{ _("Bo'lim nomi *") }}</label>
                 <input type="text" name="bo_lim_nomi" required placeholder="{{ _("Masalan: IT bo'limi") }}">
             </div>
+            <div class="form-group form-full">
+                <label>{{ _("Izoh") }}</label>
+                <textarea name="izoh" rows="2" maxlength="1000" placeholder="{{ _('Ixtiyoriy') }}"></textarea>
+            </div>
             <div class="form-actions">
                 <button type="submit" class="btn btn-primary">{{ _("Saqlash") }}</button>
                 <button type="button" class="btn btn-secondary" onclick="closeAddModal()">{{ _("Bekor qilish") }}</button>
@@ -67,6 +71,7 @@
                 <th><span class="col-name">{{ _("Telefon raqam") }}</span><input type="text" class="col-filter" placeholder="{{ _('Filtr') }}" autocomplete="off"></th>
                 <th><span class="col-name">{{ _("Bo'lim kodi") }}</span><input type="text" class="col-filter" placeholder="{{ _('Filtr') }}" autocomplete="off"></th>
                 <th><span class="col-name">{{ _("Bo'lim nomi") }}</span><input type="text" class="col-filter" placeholder="{{ _('Filtr') }}" autocomplete="off"></th>
+                <th><span class="col-name">{{ _("Izoh") }}</span><input type="text" class="col-filter" placeholder="{{ _('Filtr') }}" autocomplete="off"></th>
                 <th><span class="col-name">{{ _("Vaqt") }}</span><input type="text" class="col-filter" placeholder="{{ _('Filtr') }}" autocomplete="off"></th>
                 <th><span class="col-name">{{ _("Foydalanuvchi") }}</span><input type="text" class="col-filter" placeholder="{{ _('Filtr') }}" autocomplete="off"></th>
                 <th>{{ _("Amallar") }}</th>
@@ -80,6 +85,7 @@
                 <td>{{ x.telefon or '—' }}</td>
                 <td>{{ x.bo_lim_kodi }}</td>
                 <td>{{ x.bo_lim_nomi }}</td>
+                <td class="cell-note"{% if x.izoh %} title="{{ x.izoh }}"{% endif %}>{{ x.izoh or '—' }}</td>
                 <td>{{ (x.updated_at or x.created_at)|vaqt }}</td>
                 <td>{{ x | operator }}</td>
                 <td class="actions-cell">
@@ -91,6 +97,7 @@
                             data-telefon="{{ x.telefon or '' }}"
                             data-kod="{{ x.bo_lim_kodi }}"
                             data-nom="{{ x.bo_lim_nomi }}"
+                            data-izoh="{{ x.izoh or '' }}"
                             onclick="editXodim(this)">{{ icon('edit') }}</button>
                     {% endif %}
                     {% if perms.xodimlar.delete %}
@@ -103,7 +110,7 @@
                 </td>
             </tr>
             {% else %}
-            <tr><td colspan="8" class="empty-text">{{ _("Hech narsa topilmadi") if pg.filters else _("Hozircha xodimlar yo'q") }}</td></tr>
+            <tr><td colspan="9" class="empty-text">{{ _("Hech narsa topilmadi") if pg.filters else _("Hozircha xodimlar yo'q") }}</td></tr>
             {% endfor %}
         </tbody>
     </table>
@@ -135,6 +142,10 @@
                 <label>{{ _("Bo'lim nomi *") }}</label>
                 <input type="text" name="bo_lim_nomi" id="edit_bo_lim_nomi" required>
             </div>
+            <div class="form-group form-full">
+                <label>{{ _("Izoh") }}</label>
+                <textarea name="izoh" id="edit_izoh" rows="2" maxlength="1000" placeholder="{{ _('Ixtiyoriy') }}"></textarea>
+            </div>
             <div class="form-actions">
                 <button type="submit" class="btn btn-primary">{{ _("Yangilash") }}</button>
                 <button type="button" class="btn btn-secondary" onclick="closeModal()">{{ _("Bekor qilish") }}</button>
@@ -160,6 +171,7 @@ function editXodim(btn) {
     document.getElementById('edit_telefon').value = btn.dataset.telefon || '';
     document.getElementById('edit_bo_lim_kodi').value = btn.dataset.kod;
     document.getElementById('edit_bo_lim_nomi').value = btn.dataset.nom;
+    document.getElementById('edit_izoh').value = btn.dataset.izoh || '';
     document.getElementById('edit-modal').classList.remove('hidden');
 }
 function closeModal() {

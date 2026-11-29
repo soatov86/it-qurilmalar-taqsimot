@@ -54,6 +54,9 @@ jobs:
       - name: Excel import / export tests
         run: python test_import.py
 
+      - name: User blocking & employee comment tests
+        run: python test_block_izoh.py
+
       - name: Server log
         if: always()
         run: cat server.log

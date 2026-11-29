@@ -92,6 +92,8 @@ def migrate_db():
         with engine.begin() as conn:
             if "telefon" not in xcols:
                 conn.execute(text("ALTER TABLE xodimlar ADD COLUMN telefon VARCHAR(30)"))
+            if "izoh" not in xcols:
+                conn.execute(text("ALTER TABLE xodimlar ADD COLUMN izoh TEXT"))
             if "created_at" not in xcols:
                 conn.execute(text("ALTER TABLE xodimlar ADD COLUMN created_at DATETIME"))
             if "updated_at" not in xcols:
@@ -265,13 +267,27 @@ async def http_exception_handler(request: Request, exc: HTTPException):
     return JSONResponse(status_code=exc.status_code, content={"detail": exc.detail})
 
 
-def require_perm(request: Request, db: Session, page: str, action: str) -> models.User:
-    """Sahifa/amal uchun ruxsat tekshiradi. Yo'q bo'lsa 403."""
+def current_user(request: Request, db: Session):
+    """Sessiyadagi FAOL foydalanuvchi (yo'q, o'chirilgan yoki bloklangan bo'lsa — None).
+
+    Admin foydalanuvchini o'chirsa (is_active=False), uning ochiq sessiyasi ham
+    keyingi so'rovdayoq ishlamay qoladi.
+    """
     user_id = get_current_user_id(request)
     if user_id is None:
-        raise HTTPException(status_code=401, detail="Avval tizimga kiring")
+        return None
     user = crud.get_user_by_id(db, user_id)
-    if not user or not crud.user_has_perm(db, user, page, action):
+    if user is None or user.is_active is False:
+        return None
+    return user
+
+
+def require_perm(request: Request, db: Session, page: str, action: str) -> models.User:
+    """Sahifa/amal uchun ruxsat tekshiradi. Yo'q bo'lsa 403."""
+    user = current_user(request, db)
+    if user is None:
+        raise HTTPException(status_code=401, detail="Avval tizimga kiring")
+    if not crud.user_has_perm(db, user, page, action):
         raise HTTPException(status_code=403, detail="Ruxsat yo'q")
     return user
 
@@ -286,20 +302,18 @@ def first_allowed_page(db: Session, user: models.User) -> str:
 
 def require_admin(request: Request, db: Session) -> models.User:
     """Admin panel uchun: faqat admin rol."""
-    user_id = get_current_user_id(request)
-    if user_id is None:
+    user = current_user(request, db)
+    if user is None:
         raise HTTPException(status_code=401, detail="Avval tizimga kiring")
-    user = crud.get_user_by_id(db, user_id)
-    if not user or user.role != "admin":
+    if user.role != "admin":
         raise HTTPException(status_code=403, detail="Faqat admin kirishi mumkin")
     return user
 
 
 def context(request: Request, **kwargs):
-    user_id = get_current_user_id(request)
     db = SessionLocal()
     try:
-        user = crud.get_user_by_id(db, user_id) if user_id else None
+        user = current_user(request, db)
         perms = crud.get_permissions_map(db, user.id) if user else {}
         if user and user.role == "admin":
             perms = {
@@ -356,18 +370,16 @@ def set_language(code: str, next: str = "/"):
 # ---------- Auth route'lar ----------
 @app.get("/", response_class=HTMLResponse)
 def home(request: Request, db: Session = Depends(get_db)):
-    user_id = get_current_user_id(request)
-    if not user_id:
+    user = current_user(request, db)
+    if user is None:
         return redirect("/login", status_code=302)
-    user = crud.get_user_by_id(db, user_id)
     return redirect(first_allowed_page(db, user), status_code=302)
 
 
 @app.get("/login", response_class=HTMLResponse)
 def login_page(request: Request, error: str = None, db: Session = Depends(get_db)):
-    user_id = get_current_user_id(request)
-    if user_id:
-        user = crud.get_user_by_id(db, user_id)
+    user = current_user(request, db)
+    if user is not None:
         return redirect(first_allowed_page(db, user), status_code=302)
     return templates.TemplateResponse(request, "login.html", context(request, error=error))
 
@@ -393,6 +405,13 @@ def login_submit(
         record_failed_login(ip)
         return templates.TemplateResponse(
             request, "login.html", context(request, error="Login yoki parol noto'g'ri"), status_code=401
+        )
+    # O'chirilgan (bloklangan) foydalanuvchi kira olmaydi
+    if user.is_active is False:
+        return templates.TemplateResponse(
+            request, "login.html",
+            context(request, error="Hisobingiz o'chirilgan. Administratorga murojaat qiling."),
+            status_code=403,
         )
     # Parol eski formatda (SHA-256) bo'lsa, yangi KDF (scrypt) bilan shaffof qayta hash qilish
     if needs_rehash(user.password_hash):
@@ -427,20 +446,21 @@ def _xodim_query(db: Session, as_rows: bool = False):
     u_upd, u_cr = aliased(models.User), aliased(models.User)
     vaqt = func.coalesce(X.updated_at, X.created_at)
     operator = func.coalesce(u_upd.login, u_cr.login)
-    cols = (X.tabel_raqami, X.ism_familiyasi, X.telefon, X.bo_lim_kodi, X.bo_lim_nomi, vaqt, operator)
+    cols = (X.tabel_raqami, X.ism_familiyasi, X.telefon, X.bo_lim_kodi, X.bo_lim_nomi, X.izoh, vaqt, operator)
     query = (
         (db.query(*cols).select_from(X) if as_rows else db.query(X))
         .outerjoin(u_upd, X.updated_by == u_upd.id)
         .outerjoin(u_cr, X.created_by == u_cr.id)
         .order_by(X.ism_familiyasi, X.id)
     )
-    # Ustunlar tartibi shablondagi bilan bir xil: tabel, ism, telefon, kod, nom, vaqt, foydalanuvchi
+    # Ustunlar tartibi shablondagi bilan bir xil: tabel, ism, telefon, kod, nom, izoh, vaqt, foydalanuvchi
     filters = [
         text_filter(X.tabel_raqami),
         text_filter(X.ism_familiyasi),
         text_filter(X.telefon),
         text_filter(X.bo_lim_kodi),
         text_filter(X.bo_lim_nomi),
+        text_filter(X.izoh),
         datetime_filter(vaqt),
         text_filter(operator),
     ]
@@ -465,6 +485,7 @@ def xodim_create(
     telefon: str = Form(""),
     bo_lim_kodi: str = Form(...),
     bo_lim_nomi: str = Form(...),
+    izoh: str = Form(""),
     db: Session = Depends(get_db),
 ):
     user = require_perm(request, db, "xodimlar", "add")
@@ -475,6 +496,7 @@ def xodim_create(
             telefon=telefon.strip() or None,
             bo_lim_kodi=bo_lim_kodi.strip(),
             bo_lim_nomi=bo_lim_nomi.strip(),
+            izoh=(izoh or "").strip() or None,
         )
         crud.create_xodim(db, data, user.id)
     except Exception as e:
@@ -491,6 +513,7 @@ def xodim_update(
     telefon: str = Form(""),
     bo_lim_kodi: str = Form(...),
     bo_lim_nomi: str = Form(...),
+    izoh: str = Form(""),
     db: Session = Depends(get_db),
 ):
     user = require_perm(request, db, "xodimlar", "edit")
@@ -504,6 +527,7 @@ def xodim_update(
             telefon=telefon.strip() or None,
             bo_lim_kodi=bo_lim_kodi.strip(),
             bo_lim_nomi=bo_lim_nomi.strip(),
+            izoh=(izoh or "").strip() or None,
         )
         crud.update_xodim(db, xodim, data, user.id)
     except Exception as e:
@@ -1175,7 +1199,7 @@ def _import_response(request: Request, db: Session, base: str, run):
 
 
 # --- Xodimlar ---
-_XODIM_HEADERS = ["Tabel raqami", "Ism familiyasi", "Telefon raqam", "Bo'lim kodi", "Bo'lim nomi"]
+_XODIM_HEADERS = ["Tabel raqami", "Ism familiyasi", "Telefon raqam", "Bo'lim kodi", "Bo'lim nomi", "Izoh"]
 _XODIM_REQUIRED = {"Tabel raqami", "Ism familiyasi", "Bo'lim kodi", "Bo'lim nomi"}
 
 
@@ -1186,7 +1210,7 @@ def xodimlar_excel(request: Request, db: Session = Depends(get_db)):
     _ = make_translator(get_lang(request))
     query, filters = _xodim_query(db, as_rows=True)
     data = _apply_column_filters(request, query, filters).all()
-    rows = ((t, i, tel or "", k, n, _fmt_vaqt(v), op or "") for t, i, tel, k, n, v, op in data)
+    rows = ((t, i, tel or "", k, n, izoh or "", _fmt_vaqt(v), op or "") for t, i, tel, k, n, izoh, v, op in data)
     headers = [_(h) for h in _XODIM_HEADERS + ["Vaqt", "Foydalanuvchi"]]
     return _excel_response(build_xlsx(_("Xodimlar"), headers, rows), "xodimlar.xlsx")
 
@@ -1285,10 +1309,11 @@ def admin_users_excel(request: Request, db: Session = Depends(get_db)):
     _ = make_translator(get_lang(request))
     rows = (
         (u.login, u.full_name or "", u.tabel_raqami or "", u.telefon or "",
-         _("Admin") if u.role == "admin" else _("User"), u.izoh or "")
+         _("Admin") if u.role == "admin" else _("User"),
+         _("Bloklangan") if u.is_active is False else _("Faol"), u.izoh or "")
         for u in crud.get_users(db)
     )
-    headers = [_(h) for h in ["Login", "Ism familiyasi", "Tabel raqami", "Telefon", "Rol", "Izoh"]]
+    headers = [_(h) for h in ["Login", "Ism familiyasi", "Tabel raqami", "Telefon", "Rol", "Holat", "Izoh"]]
     return _excel_response(build_xlsx(_("Foydalanuvchilar"), headers, rows), "foydalanuvchilar.xlsx")
 
 
@@ -1413,6 +1438,32 @@ def admin_user_delete(request: Request, user_id: int, db: Session = Depends(get_
         return redirect("/admin?msg=Yagona adminni o'chira olmaysiz&kind=error")
     crud.delete_user(db, user)
     return redirect("/admin?msg=Foydalanuvchi o'chirildi")
+
+
+@app.post("/admin/users/{user_id}/toggle_active")
+def admin_user_toggle_active(request: Request, user_id: int, db: Session = Depends(get_db)):
+    """Foydalanuvchini bloklash / qayta faollashtirish.
+
+    Bloklangan foydalanuvchi tizimga kira olmaydi, ochiq sessiyasi ham darhol to'xtaydi.
+    Admin o'zini va oxirgi faol adminni bloklay olmaydi.
+    """
+    admin = require_admin(request, db)
+    user = crud.get_user_by_id(db, user_id)
+    if not user:
+        return redirect("/admin?msg=Foydalanuvchi topilmadi&kind=error")
+    activate = user.is_active is False
+    if not activate:
+        if user.id == admin.id:
+            return redirect("/admin?msg=O'z hisobingizni bloklay olmaysiz&kind=error")
+        if user.role == "admin":
+            U = models.User
+            active_admins = db.query(U).filter(U.role == "admin", (U.is_active.is_(None)) | (U.is_active.is_(True))).count()
+            if active_admins <= 1:
+                return redirect("/admin?msg=Oxirgi faol adminni bloklay olmaysiz&kind=error")
+    user.is_active = activate
+    user.updated_by = admin.id
+    db.commit()
+    return redirect("/admin?msg=" + ("Foydalanuvchi faollashtirildi" if activate else "Foydalanuvchi bloklandi"))
 
 
 @app.post("/admin/users/{user_id}/reset_password")
