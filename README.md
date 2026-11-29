@@ -47,25 +47,72 @@ with full history, permissions, Excel export and a UI in **Uzbek, Russian and En
 
 ### Quick start
 
-Requires **Python 3.10+**.
+Requires **Python 3.10+** ([python.org](https://www.python.org/downloads/) — on Windows tick
+*"Add python.exe to PATH"*). Download the project with `git clone` or **Code → Download ZIP**.
+
+**Windows** — double-click **`start.bat`** (or run it in a terminal):
+
+```bat
+git clone https://github.com/soatov86/it-qurilmalar-taqsimot.git
+cd it-qurilmalar-taqsimot
+start.bat
+```
+
+**Linux / macOS:**
 
 ```bash
 git clone https://github.com/soatov86/it-qurilmalar-taqsimot.git
 cd it-qurilmalar-taqsimot
-python -m pip install -r requirements.txt
-python run.py
+./start.sh
 ```
 
-Open <http://127.0.0.1:8000> and sign in with **`admin` / `admin`**.
+The first run creates a virtual environment (`.venv`) and installs the dependencies
+(internet needed once). Then open <http://127.0.0.1:8000> and sign in with **`admin` / `admin`**.
 
-> ⚠️ **Change the default password right away** (*Admin panel → 🔑*), or set your own
-> before the first start: `ADMIN_PASSWORD=YourStrongPassword python run.py`
-> (PowerShell: `$env:ADMIN_PASSWORD="YourStrongPassword"; python run.py`).
+> ⚠️ **Change the default password right away** (*Admin panel → 🔑*), or set `ADMIN_PASSWORD`
+> in `.env` before the first start.
 
-The SQLite database (`it_hisobot.db`) and the session key (`.it_hisobot_secret`) are created
-automatically on first start and are **never committed** to git.
+| Task | Windows | Linux |
+|---|---|---|
+| Open to other computers on the network | `start.bat --host 0.0.0.0` | `./start.sh --host 0.0.0.0` |
+| Another port | `start.bat --port 8080` | `./start.sh --port 8080` |
+| **HTTPS on port 443** | `start-https.bat` | `./start.sh --ssl --host 0.0.0.0` |
+| HTTPS + redirect port 80 → 443 | `start-https.bat --redirect-http` | `./start.sh --ssl --host 0.0.0.0 --redirect-http` |
+| Run in the background | `python start_server.py [args]` | `python3 start_server.py [args]` |
+| Stop the background server | `python stop_server.py` | `python3 stop_server.py` |
+| All options | `start.bat --help` | `./start.sh --help` |
 
-Run in the background (Windows-friendly): `python start_server.py` / `python stop_server.py`.
+### HTTPS (SSL)
+
+- `--ssl` starts HTTPS on port **443**. If no certificate is given, a **self-signed** one is
+  created in `certs/` (valid for `localhost`, the computer name and its network IPs). Browsers
+  will show a warning once — choose *Advanced → Proceed*.
+- **Real certificate** (e.g. Let's Encrypt): `--cert fullchain.pem --key privkey.pem`
+  or `SSL_CERT` / `SSL_KEY` in `.env`.
+- On HTTPS the session cookie is marked `Secure`.
+- **Linux, port 443/80 without root:** either run as a service (below — the unit grants
+  `CAP_NET_BIND_SERVICE`) or allow Python once:
+  `sudo setcap 'cap_net_bind_service=+ep' $(readlink -f .venv/bin/python)`.
+  On Windows no extra permission is needed (allow the port in Windows Firewall if asked).
+
+### Settings (`.env`)
+
+Copy `.env.example` to `.env` and edit: `HOST`, `PORT`, `SSL`, `SSL_CERT`, `SSL_KEY`,
+`REDIRECT_HTTP`, `ADMIN_PASSWORD`, `DB_PATH`, … Command-line options override `.env`.
+
+### Run as a service (auto-start)
+
+**Linux (systemd):** see [`deploy/it-qurilmalar.service`](deploy/it-qurilmalar.service) — the
+file contains step-by-step install commands. Logs: `journalctl -u it-qurilmalar -f`.
+
+**Windows (Task Scheduler):** run `start.bat` once (to create `.venv`), then in an
+**administrator** terminal inside the project folder:
+
+```bat
+schtasks /Create /TN "IT Qurilmalar" /SC ONSTART /RU SYSTEM /F /TR "\"%CD%\.venv\Scripts\python.exe\" \"%CD%\run.py\""
+```
+
+The task reads its settings from `.env`. Remove it with `schtasks /Delete /TN "IT Qurilmalar" /F`.
 
 ### Tech stack
 
@@ -139,24 +186,41 @@ qaytarib olish va hisobdan chiqarishni yurituvchi veb-ilova.
 
 ### O'rnatish va ishga tushirish
 
-**Python 3.10+** kerak.
+**Python 3.10+** kerak ([python.org](https://www.python.org/downloads/) — Windows'da o'rnatishda
+*"Add python.exe to PATH"* belgisini qo'ying). Loyihani `git clone` yoki **Code → Download ZIP** orqali yuklab oling.
 
-```powershell
-git clone https://github.com/soatov86/it-qurilmalar-taqsimot.git
-cd it-qurilmalar-taqsimot
-python -m pip install -r requirements.txt
-python run.py
-```
+- **Windows:** **`start.bat`** ni ikki marta bosing.
+- **Linux / macOS:** terminalda `./start.sh`
 
-Brauzerda oching: <http://127.0.0.1:8000> — login **`admin`**, parol **`admin`**.
+Birinchi marta virtual muhit (`.venv`) yaratiladi va kutubxonalar o'rnatiladi (bir marta internet kerak).
+So'ng brauzerda oching: <http://127.0.0.1:8000> — login **`admin`**, parol **`admin`**.
 
-> ⚠️ **Parolni darhol almashtiring** (*Admin panel → 🔑*) yoki birinchi ishga tushirishda
-> o'zingiz bering: `$env:ADMIN_PASSWORD="KuchliParol"; python run.py`
+> ⚠️ **Parolni darhol almashtiring** (*Admin panel → 🔑*) yoki birinchi ishga tushirishdan oldin
+> `.env` faylida `ADMIN_PASSWORD` ni bering.
 
-Fon rejimida: `python start_server.py` (ishga tushirish), `python stop_server.py` (to'xtatish).
+| Vazifa | Windows | Linux |
+|---|---|---|
+| Tarmoqdagi boshqa kompyuterlar uchun ochish | `start.bat --host 0.0.0.0` | `./start.sh --host 0.0.0.0` |
+| Boshqa port | `start.bat --port 8080` | `./start.sh --port 8080` |
+| **HTTPS, 443-port** | `start-https.bat` | `./start.sh --ssl --host 0.0.0.0` |
+| HTTPS + 80-portdan 443 ga yo'naltirish | `start-https.bat --redirect-http` | `./start.sh --ssl --host 0.0.0.0 --redirect-http` |
+| Fon rejimida ishga tushirish | `python start_server.py [argumentlar]` | `python3 start_server.py [argumentlar]` |
+| Fon rejimidagi serverni to'xtatish | `python stop_server.py` | `python3 stop_server.py` |
+| Barcha imkoniyatlar | `start.bat --help` | `./start.sh --help` |
 
-`it_hisobot.db` bazasi va `.it_hisobot_secret` kaliti birinchi ishga tushirishda avtomatik
-yaratiladi va git'ga **qo'shilmaydi**.
+**HTTPS:** `--ssl` bilan server 443-portda ishlaydi. Sertifikat berilmasa, `certs/` papkasida
+**o'z-o'zidan imzolangan** sertifikat avtomatik yaratiladi — brauzer bir marta ogohlantiradi
+(*Kengaytirilgan → Saytga o'tish*). Haqiqiy sertifikat (masalan, Let's Encrypt):
+`--cert fullchain.pem --key privkey.pem` yoki `.env` dagi `SSL_CERT` / `SSL_KEY`.
+Linux'da 443-portni root'siz ochish uchun xizmat sifatida ishga tushiring yoki bir marta:
+`sudo setcap 'cap_net_bind_service=+ep' $(readlink -f .venv/bin/python)`.
+
+**Sozlamalar:** `.env.example` ni `.env` ga nusxalab tahrirlang (port, HTTPS, admin paroli, baza yo'li).
+
+**Avtomatik ishga tushirish (xizmat):** Linux — [`deploy/it-qurilmalar.service`](deploy/it-qurilmalar.service)
+(ichida o'rnatish buyruqlari bor); Windows — yuqoridagi inglizcha bo'limdagi `schtasks` buyrug'i.
+
+`it_hisobot.db` bazasi, `.it_hisobot_secret` kaliti, `.env` va `certs/` git'ga **qo'shilmaydi**.
 
 ### Yangi til yoki matn qo'shish
 

@@ -1,0 +1,9 @@
+# Skriptlar har bir tizimda to'g'ri qator tugashi bilan bo'lsin:
+# Linux .sh fayllari CRLF bilan ishlamaydi, Windows .bat fayllari esa CRLF talab qiladi.
+* text=auto
+*.sh text eol=lf
+*.service text eol=lf
+*.bat text eol=crlf
+*.jpg binary
+*.png binary
+*.xlsx binary

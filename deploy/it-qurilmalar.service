@@ -1,0 +1,41 @@
+# systemd xizmati — Linux'da server kompyuter yoqilganda avtomatik ishga tushadi.
+#
+# O'rnatish (loyiha /opt/it-qurilmalar-taqsimot da, foydalanuvchi "itq" deb faraz qilinadi):
+#   sudo useradd --system --home /opt/it-qurilmalar-taqsimot itq
+#   sudo chown -R itq:itq /opt/it-qurilmalar-taqsimot
+#   sudo -u itq /opt/it-qurilmalar-taqsimot/start.sh --help   # .venv va kutubxonalarni tayyorlaydi
+#   sudo cp deploy/it-qurilmalar.service /etc/systemd/system/
+#   sudo systemctl daemon-reload
+#   sudo systemctl enable --now it-qurilmalar
+#
+# Holat va loglar:  systemctl status it-qurilmalar   |   journalctl -u it-qurilmalar -f
+# Sozlamalar (port, HTTPS, admin paroli) — /opt/it-qurilmalar-taqsimot/.env faylida.
+
+[Unit]
+Description=IT Qurilmalar Taqsimot Tizimi
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=simple
+User=itq
+Group=itq
+WorkingDirectory=/opt/it-qurilmalar-taqsimot
+EnvironmentFile=-/opt/it-qurilmalar-taqsimot/.env
+ExecStart=/opt/it-qurilmalar-taqsimot/.venv/bin/python run.py
+Restart=on-failure
+RestartSec=5
+
+# 443 / 80 portlarni root huquqisiz ochishga ruxsat
+AmbientCapabilities=CAP_NET_BIND_SERVICE
+CapabilityBoundingSet=CAP_NET_BIND_SERVICE
+
+# Qo'shimcha himoya
+NoNewPrivileges=true
+PrivateTmp=true
+ProtectSystem=full
+ProtectHome=true
+ReadWritePaths=/opt/it-qurilmalar-taqsimot
+
+[Install]
+WantedBy=multi-user.target

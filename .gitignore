@@ -23,6 +23,12 @@ env/
 # Server jarayoni (start_server.py / stop_server.py)
 *.pid
 
+# Mahalliy sozlamalar va SSL sertifikat/kalitlar (maxfiy)
+.env
+certs/
+*.pem
+*.key
+
 # Vaqtinchalik test chiqishlari / dasturlar
 _*.txt
 _t*.txt

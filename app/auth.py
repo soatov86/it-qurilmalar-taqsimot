@@ -139,6 +139,9 @@ def create_session(request: Request, user_id: int) -> None:
         max_age=SESSION_MAX_AGE,
         httponly=True,
         samesite="lax",
+        # HTTPS'da cookie faqat shifrlangan ulanish orqali yuboriladi
+        # (teskari proksi orqasida X-Forwarded-Proto hisobga olinadi — run.py proxy_headers)
+        secure=request.url.scheme == "https",
     )
 
 

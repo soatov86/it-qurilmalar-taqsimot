@@ -3,9 +3,10 @@ import os
 from sqlalchemy import create_engine, event
 from sqlalchemy.orm import sessionmaker, declarative_base
 
-# SQLite fayli loyiha ildiz papkasida joylashadi (ishga tushirilgan papkaga bog'liq emas)
+# SQLite fayli: DB_PATH muhit o'zgaruvchisi (.env) yoki loyiha ildizidagi it_hisobot.db
 _PROJECT_ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
-SQLALCHEMY_DATABASE_URL = "sqlite:///" + os.path.join(_PROJECT_ROOT, "it_hisobot.db").replace("\\", "/")
+DB_FILE = os.path.abspath(os.environ.get("DB_PATH") or os.path.join(_PROJECT_ROOT, "it_hisobot.db"))
+SQLALCHEMY_DATABASE_URL = "sqlite:///" + DB_FILE.replace("\\", "/")
 
 engine = create_engine(
     SQLALCHEMY_DATABASE_URL, connect_args={"check_same_thread": False}
