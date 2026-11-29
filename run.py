@@ -20,7 +20,11 @@ import threading
 from datetime import datetime, timedelta, timezone
 
 BASE = os.path.dirname(os.path.abspath(__file__))
-CERT_DIR = os.path.join(BASE, "certs")
+
+
+def cert_dir() -> str:
+    """Avtomatik sertifikatlar papkasi: DATA_DIR/certs (Docker'da /data/certs) yoki loyiha/certs."""
+    return os.path.join(os.environ.get("DATA_DIR") or BASE, "certs")
 
 
 # ---------- .env ----------
@@ -96,14 +100,28 @@ def ensure_self_signed_cert() -> tuple:
 
     Avval `cryptography` kutubxonasi, u bo'lmasa `openssl` buyrug'i ishlatiladi.
     """
-    cert = os.path.join(CERT_DIR, "selfsigned.crt")
-    key = os.path.join(CERT_DIR, "selfsigned.key")
+    cdir = cert_dir()
+    cert = os.path.join(cdir, "selfsigned.crt")
+    key = os.path.join(cdir, "selfsigned.key")
     if os.path.exists(cert) and os.path.exists(key):
         return cert, key
-    os.makedirs(CERT_DIR, exist_ok=True)
+    os.makedirs(cdir, exist_ok=True)
     hostname = socket.gethostname()
-    names = sorted({"localhost", hostname})
+    names = {"localhost", hostname}
     ips = ["127.0.0.1"] + lan_ips()
+    # SSL_HOSTS — sertifikatga qo'shimcha nom/IP'lar (vergul bilan), masalan Docker'da
+    # server kompyuterning tarmoq IP'si:  SSL_HOSTS=192.168.1.10,it.example.local
+    for item in (os.environ.get("SSL_HOSTS") or "").split(","):
+        item = item.strip()
+        if not item:
+            continue
+        try:
+            ipaddress.ip_address(item)
+            if item not in ips:
+                ips.append(item)
+        except ValueError:
+            names.add(item)
+    names = sorted(names)
     print("O'z-o'zidan imzolangan SSL sertifikat yaratilmoqda:", ", ".join(names + ips))
     try:
         _cert_with_cryptography(cert, key, hostname, names, ips)
@@ -229,14 +247,22 @@ def main() -> None:
         else:
             cert, key = ensure_self_signed_cert()
 
+    # PUBLIC_PORT — tashqaridan ko'rinadigan port (Docker: konteynerdagi 8443 -> hostdagi 443).
+    # Yo'naltirish manzili va konsoldagi havolalar shu port bilan yoziladi.
+    public_port = int(os.environ.get("PUBLIC_PORT") or port)
+    in_docker = os.path.exists("/.dockerenv") or env_bool("IN_DOCKER")
+
     check_port(args.host, port)
     if args.ssl and args.redirect_http:
-        start_redirect_server(args.host, args.http_port, port)
+        start_redirect_server(args.host, args.http_port, public_port)
 
     scheme = "https" if args.ssl else "http"
-    suffix = "" if (args.ssl and port == 443) or (not args.ssl and port == 80) else f":{port}"
-    hosts = ["127.0.0.1"] if args.host in ("127.0.0.1", "localhost") else (
-        ["localhost"] + lan_ips() if args.host in ("0.0.0.0", "") else [args.host])
+    suffix = "" if (args.ssl and public_port == 443) or (not args.ssl and public_port == 80) else f":{public_port}"
+    if in_docker:
+        hosts = ["localhost"]  # konteyner ichki IP'lari tashqaridan ochilmaydi
+    else:
+        hosts = ["127.0.0.1"] if args.host in ("127.0.0.1", "localhost") else (
+            ["localhost"] + lan_ips() if args.host in ("0.0.0.0", "") else [args.host])
     print("=" * 60)
     print("  IT Qurilmalar Taqsimot Tizimi")
     for h in hosts:
@@ -246,7 +272,7 @@ def main() -> None:
     if args.ssl and not args.cert:
         print("  Sertifikat o'z-o'zidan imzolangan: brauzer ogohlantirsa,")
         print("  \"Kengaytirilgan\" -> \"Saytga o'tish\" ni bosing (yoki haqiqiy sertifikat bering).")
-    if args.host in ("127.0.0.1", "localhost"):
+    if args.host in ("127.0.0.1", "localhost") and not in_docker:
         print("  Faqat shu kompyuterdan ochiladi. Tarmoq uchun:  --host 0.0.0.0")
     print("  Birinchi kirish: admin / admin  (yoki .env dagi ADMIN_PASSWORD)")
     print("  To'xtatish: Ctrl+C")

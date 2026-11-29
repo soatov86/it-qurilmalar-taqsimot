@@ -12,7 +12,8 @@ from itsdangerous import URLSafeTimedSerializer
 # Birinchi ishga tushirishda yaratiladi, keyingi marotibalar o'qiladi.
 # Shunda server qayta ishga tushganda ham foydalanuvchilar login'da qoladi.
 _SECRET_FILE = os.path.join(
-    os.path.dirname(os.path.dirname(os.path.abspath(__file__))),
+    # DATA_DIR (Docker'da /data) — konteyner qayta yaratilganda ham sessiyalar saqlanadi
+    os.environ.get("DATA_DIR") or os.path.dirname(os.path.dirname(os.path.abspath(__file__))),
     ".it_hisobot_secret",
 )
 

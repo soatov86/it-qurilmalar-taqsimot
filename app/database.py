@@ -3,9 +3,14 @@ import os
 from sqlalchemy import create_engine, event
 from sqlalchemy.orm import sessionmaker, declarative_base
 
-# SQLite fayli: DB_PATH muhit o'zgaruvchisi (.env) yoki loyiha ildizidagi it_hisobot.db
+# Ma'lumotlar papkasi: DATA_DIR (masalan, Docker'da /data) yoki loyiha ildizi.
+# Unda baza, sessiya kaliti (.it_hisobot_secret) va avtomatik sertifikatlar (certs/) saqlanadi.
 _PROJECT_ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
-DB_FILE = os.path.abspath(os.environ.get("DB_PATH") or os.path.join(_PROJECT_ROOT, "it_hisobot.db"))
+DATA_DIR = os.path.abspath(os.environ.get("DATA_DIR") or _PROJECT_ROOT)
+os.makedirs(DATA_DIR, exist_ok=True)
+
+# SQLite fayli: DB_PATH (aniq yo'l) yoki DATA_DIR/it_hisobot.db
+DB_FILE = os.path.abspath(os.environ.get("DB_PATH") or os.path.join(DATA_DIR, "it_hisobot.db"))
 SQLALCHEMY_DATABASE_URL = "sqlite:///" + DB_FILE.replace("\\", "/")
 
 engine = create_engine(

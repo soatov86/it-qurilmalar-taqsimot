@@ -91,3 +91,79 @@ jobs:
       - name: start.sh log
         if: always()
         run: cat https.log
+
+  # Docker: image build, HTTP va HTTPS compose, healthcheck, volume'da ma'lumotlar saqlanishi
+  docker:
+    runs-on: ubuntu-latest
+    env:
+      APP_PORT: "8000"
+      HTTPS_PORT: "8443"
+      HTTP_PORT: "8081"
+      SSL_HOSTS: "10.1.2.3,it.example.local"
+    steps:
+      - uses: actions/checkout@v5
+
+      - name: docker compose version
+        run: docker compose version
+
+      - name: Build image
+        run: docker compose build
+
+      - name: HTTP container (fresh volume, custom admin password)
+        run: |
+          ADMIN_PASSWORD=first-pass docker compose up -d
+          for i in $(seq 1 60); do
+            curl -sf http://127.0.0.1:8000/login > /dev/null && break
+            sleep 2
+          done
+          curl -sf http://127.0.0.1:8000/login | grep -q "Xush kelibsiz"
+          test "$(curl -s -o /dev/null -w '%{http_code}' -d 'login=admin&password=first-pass' http://127.0.0.1:8000/login)" = "302"
+          test "$(curl -s -o /dev/null -w '%{http_code}' -d 'login=admin&password=admin' http://127.0.0.1:8000/login)" = "401"
+          # konteyner root emas
+          test "$(docker compose exec -T app id -u)" = "10001"
+          docker compose exec -T app ls -la /data
+
+      - name: Healthcheck becomes healthy
+        run: |
+          for i in $(seq 1 40); do
+            s=$(docker inspect -f '{{.State.Health.Status}}' it-qurilmalar)
+            echo "health: $s"
+            [ "$s" = "healthy" ] && break
+            sleep 3
+          done
+          test "$(docker inspect -f '{{.State.Health.Status}}' it-qurilmalar)" = "healthy"
+
+      - name: Data survives down / up (volume)
+        run: |
+          docker compose down
+          ADMIN_PASSWORD=other docker compose up -d
+          for i in $(seq 1 60); do
+            curl -sf http://127.0.0.1:8000/login > /dev/null && break
+            sleep 2
+          done
+          # baza saqlangan: birinchi parol ishlaydi, yangi ADMIN_PASSWORD e'tiborga olinmaydi
+          test "$(curl -s -o /dev/null -w '%{http_code}' -d 'login=admin&password=first-pass' http://127.0.0.1:8000/login)" = "302"
+          docker compose logs
+          docker compose down
+
+      - name: HTTPS container (self-signed cert in volume, 80 -> 443 redirect)
+        run: |
+          docker compose -f docker-compose.yml -f docker-compose.https.yml up -d
+          for i in $(seq 1 60); do
+            curl -skf https://127.0.0.1:8443/login > /dev/null && break
+            sleep 2
+          done
+          curl -skf https://127.0.0.1:8443/login | grep -q "Xush kelibsiz"
+          # HTTP 8000-port ochilmagan bo'lishi kerak (!override)
+          if curl -s -o /dev/null --max-time 3 http://127.0.0.1:8000/login; then echo "8000 ochiq qolgan"; exit 1; fi
+          test "$(curl -s -o /dev/null -w '%{http_code}' http://127.0.0.1:8081/xodimlar)" = "301"
+          curl -s -o /dev/null -w '%{redirect_url}\n' http://127.0.0.1:8081/xodimlar | grep -q "^https://127.0.0.1:8443/xodimlar"
+          curl -sk -o /dev/null -D - -d "login=admin&password=first-pass" https://127.0.0.1:8443/login | grep -i "set-cookie" | grep -qi "secure"
+          docker compose cp app:/data/certs/selfsigned.crt ./docker-cert.crt
+          openssl x509 -in docker-cert.crt -noout -ext subjectAltName
+          openssl x509 -in docker-cert.crt -noout -ext subjectAltName | grep -q "IP Address:10.1.2.3"
+          openssl x509 -in docker-cert.crt -noout -ext subjectAltName | grep -q "DNS:it.example.local"
+
+      - name: Container logs
+        if: always()
+        run: docker compose -f docker-compose.yml -f docker-compose.https.yml logs || true

@@ -95,10 +95,37 @@ The first run creates a virtual environment (`.venv`) and installs the dependenc
   `sudo setcap 'cap_net_bind_service=+ep' $(readlink -f .venv/bin/python)`.
   On Windows no extra permission is needed (allow the port in Windows Firewall if asked).
 
+### Docker
+
+Requires Docker with Compose v2.24+ (Docker Desktop on Windows/macOS, Docker Engine on Linux).
+
+```bash
+git clone https://github.com/soatov86/it-qurilmalar-taqsimot.git
+cd it-qurilmalar-taqsimot
+docker compose up -d --build                 # http://localhost:8000  (admin / admin)
+```
+
+HTTPS on port 443 (port 80 redirects to HTTPS; a self-signed certificate is generated in the volume):
+
+```bash
+docker compose -f docker-compose.yml -f docker-compose.https.yml up -d --build
+```
+
+- Data (database, session key, certificates) lives in the `it_data` volume (`/data` in the
+  container) and survives `docker compose down` and image rebuilds. Backup:
+  `docker compose cp app:/data/it_hisobot.db ./backup.db`
+- Settings come from `.env` next to the compose files: `ADMIN_PASSWORD`, `APP_PORT` (HTTP, default
+  8000), `HTTPS_PORT` / `HTTP_PORT` (default 443 / 80), `SSL_HOSTS` — the server's IP/name to put in the
+  self-signed certificate, e.g. `SSL_HOSTS=192.168.1.10`.
+- Real certificate: put `server.crt` / `server.key` into `./certs` and uncomment the `SSL_CERT`,
+  `SSL_KEY` and `volumes` lines in `docker-compose.https.yml`.
+- Logs: `docker compose logs -f` · stop: `docker compose down` · update: `git pull` then the `up` command again.
+- The container runs as a non-root user and has a health check (`docker ps` shows `healthy`).
+
 ### Settings (`.env`)
 
 Copy `.env.example` to `.env` and edit: `HOST`, `PORT`, `SSL`, `SSL_CERT`, `SSL_KEY`,
-`REDIRECT_HTTP`, `ADMIN_PASSWORD`, `DB_PATH`, … Command-line options override `.env`.
+`REDIRECT_HTTP`, `ADMIN_PASSWORD`, `DATA_DIR`, `DB_PATH`, `SSL_HOSTS`, … Command-line options override `.env`.
 
 ### Run as a service (auto-start)
 
@@ -214,6 +241,20 @@ So'ng brauzerda oching: <http://127.0.0.1:8000> — login **`admin`**, parol **`
 `--cert fullchain.pem --key privkey.pem` yoki `.env` dagi `SSL_CERT` / `SSL_KEY`.
 Linux'da 443-portni root'siz ochish uchun xizmat sifatida ishga tushiring yoki bir marta:
 `sudo setcap 'cap_net_bind_service=+ep' $(readlink -f .venv/bin/python)`.
+
+**Docker:** (Docker Compose v2.24+ kerak)
+
+```bash
+docker compose up -d --build                                                     # http://localhost:8000
+docker compose -f docker-compose.yml -f docker-compose.https.yml up -d --build   # https, 443-port (80 -> 443)
+```
+
+Baza, sessiya kaliti va sertifikatlar `it_data` volume'ida (`/data`) saqlanadi — `docker compose down`
+va qayta build'da yo'qolmaydi. Zaxira nusxa: `docker compose cp app:/data/it_hisobot.db ./backup.db`.
+Sozlamalar compose fayllari yonidagi `.env` da: `ADMIN_PASSWORD`, `APP_PORT`, `HTTPS_PORT`, `HTTP_PORT`,
+`SSL_HOSTS` (sertifikatga server IP'si, masalan `SSL_HOSTS=192.168.1.10`). Haqiqiy sertifikat uchun
+`./certs` ga `server.crt` / `server.key` qo'yib, `docker-compose.https.yml` dagi izohli qatorlarni oching.
+Loglar: `docker compose logs -f`, to'xtatish: `docker compose down`.
 
 **Sozlamalar:** `.env.example` ni `.env` ga nusxalab tahrirlang (port, HTTPS, admin paroli, baza yo'li).
 

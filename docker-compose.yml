@@ -1,0 +1,26 @@
+# IT Qurilmalar Taqsimot Tizimi — Docker Compose (HTTP, 8000-port)
+#
+#   docker compose up -d --build      -> http://localhost:8000  (admin / admin)
+#   docker compose logs -f            -> loglar
+#   docker compose down               -> to'xtatish (ma'lumotlar it_data volume'da qoladi)
+#
+# HTTPS (443-port) uchun:
+#   docker compose -f docker-compose.yml -f docker-compose.https.yml up -d --build
+services:
+  app:
+    build: .
+    image: it-qurilmalar:latest
+    container_name: it-qurilmalar
+    restart: unless-stopped
+    ports:
+      - "${APP_PORT:-8000}:8000"
+    environment:
+      TZ: ${TZ:-Asia/Tashkent}
+      # Birinchi ishga tushirishdagi admin paroli (keyin admin paneldan o'zgartiring)
+      ADMIN_PASSWORD: ${ADMIN_PASSWORD:-admin}
+      LOG_LEVEL: ${LOG_LEVEL:-info}
+    volumes:
+      - it_data:/data
+
+volumes:
+  it_data:
