@@ -25,13 +25,17 @@ def count_admins(db: Session) -> int:
     return db.query(models.User).filter(models.User.role == "admin").count()
 
 
-def create_user(db: Session, data: schemas.UserCreate, user_id: int | None = None):
+LDAP_PASSWORD_HASH = "!ldap"  # LDAP foydalanuvchisi: mahalliy parol bilan kirib bo'lmaydi
+
+
+def create_user(db: Session, data: schemas.UserCreate, user_id: int | None = None, auth_source: str = "local"):
     existing = db.query(models.User).filter(models.User.login == data.login).first()
     if existing:
         raise HTTPException(400, f"Login '{data.login}' allaqachon mavjud")
     user = models.User(
         login=data.login,
-        password_hash=hash_password(data.password),
+        password_hash=LDAP_PASSWORD_HASH if auth_source == "ldap" else hash_password(data.password),
+        auth_source=auth_source,
         full_name=data.full_name,
         tabel_raqami=data.tabel_raqami,
         telefon=data.telefon,

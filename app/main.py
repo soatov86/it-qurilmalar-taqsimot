@@ -10,6 +10,7 @@ from sqlalchemy import MetaData, Boolean, Date, DateTime, Float, Integer, delete
 from sqlalchemy import and_
 from sqlalchemy.orm import Session, aliased, contains_eager, joinedload
 import json
+import logging
 import os
 import re
 
@@ -55,6 +56,9 @@ def migrate_db():
                 conn.execute(text("ALTER TABLE users ADD COLUMN telefon VARCHAR(30)"))
             if "izoh" not in cols:
                 conn.execute(text("ALTER TABLE users ADD COLUMN izoh TEXT"))
+            # Kirish manbasi (local / ldap)
+            if "auth_source" not in cols:
+                conn.execute(text("ALTER TABLE users ADD COLUMN auth_source VARCHAR(10) DEFAULT 'local' NOT NULL"))
     if "qurilmalar" in insp.get_table_names():
         qcols = [c["name"] for c in insp.get_columns("qurilmalar")]
         if "status" not in qcols:
@@ -401,6 +405,62 @@ def login_page(request: Request, error: str = None, next: str = None, db: Sessio
     return templates.TemplateResponse(request, "login.html", context(request, error=error, next=_safe_next(next)))
 
 
+def _authenticate(db: Session, login: str, password: str):
+    """(user, xato) — mahalliy parol yoki AD/LDAP orqali tekshirish.
+
+    xato: None | "bad" (login/parol noto'g'ri) | "ldap_down" (domen serveri javob bermadi).
+    AD orqali birinchi kirgan foydalanuvchi (sozlamada yoqilgan bo'lsa) huquqsiz yaratiladi.
+    """
+    from . import ldap_auth
+
+    login = (login or "").strip()
+    user = crud.get_user_by_login(db, login)
+    if user is not None and user.auth_source != "ldap":
+        return (user, None) if verify_password(password, user.password_hash) else (None, "bad")
+
+    cfg = crud.get_sozlamalar(db)
+    if not ldap_auth.enabled(cfg):
+        return None, "bad"
+    sam = ldap_auth.normalize_login(login)
+    if user is None:
+        user = crud.get_user_by_login(db, sam)
+        if user is not None and user.auth_source != "ldap":
+            # Shu nomdagi mahalliy foydalanuvchi bor — AD hisobi uni egallab ololmaydi
+            return None, "bad"
+    try:
+        info = ldap_auth.authenticate(cfg, login, password)
+    except ldap_auth.LdapError as e:
+        logging.getLogger("it_hisobot.ldap").warning("LDAP xatosi: %s %s", e.key, e.args_)
+        return None, "ldap_down"
+    if info is None:
+        return None, "bad"
+    if user is None:
+        if cfg.get("ldap_avto") != "1":
+            return None, "bad"
+        if len(info["login"]) > 50:
+            return None, "bad"
+        try:
+            user = models.User(login=info["login"], password_hash=crud.LDAP_PASSWORD_HASH, auth_source="ldap",
+                               full_name=info["full_name"], telefon=info["telefon"] or None, role="user",
+                               izoh="Active Directory orqali avtomatik yaratildi")
+            db.add(user)
+            db.commit()
+            db.refresh(user)
+        except Exception:
+            db.rollback()
+            return None, "bad"
+    else:
+        # Ism va telefonni AD'dagi ma'lumot bilan yangilab turish
+        changed = False
+        if info["full_name"] and user.full_name != info["full_name"]:
+            user.full_name, changed = info["full_name"], True
+        if info["telefon"] and not user.telefon:
+            user.telefon, changed = info["telefon"], True
+        if changed:
+            db.commit()
+    return user, None
+
+
 @app.post("/login")
 def login_submit(
     request: Request,
@@ -419,8 +479,14 @@ def login_submit(
             context(request, error="Urinishlar juda ko'p. Iltimos, 15 daqiqadan so'ng qayta urinib ko'ring.", next=nxt),
             status_code=429,
         )
-    user = crud.get_user_by_login(db, login)
-    if not user or not verify_password(password, user.password_hash):
+    user, err = _authenticate(db, login, password)
+    if err == "ldap_down":
+        return templates.TemplateResponse(
+            request, "login.html",
+            context(request, error="Domen serveriga ulanib bo'lmadi. Keyinroq urinib ko'ring yoki administratorga murojaat qiling.", next=nxt),
+            status_code=503,
+        )
+    if user is None:
         record_failed_login(ip)
         return templates.TemplateResponse(
             request, "login.html", context(request, error="Login yoki parol noto'g'ri", next=nxt), status_code=401
@@ -433,7 +499,7 @@ def login_submit(
             status_code=403,
         )
     # Parol eski formatda (SHA-256) bo'lsa, yangi KDF (scrypt) bilan shaffof qayta hash qilish
-    if needs_rehash(user.password_hash):
+    if user.auth_source != "ldap" and needs_rehash(user.password_hash):
         user.password_hash = hash_password(password)
         db.commit()
     reset_failed_logins(ip)
@@ -1287,13 +1353,53 @@ def admin_sozlamalar(request: Request, db: Session = Depends(get_db)):
 async def admin_sozlamalar_save(request: Request, db: Session = Depends(get_db)):
     require_admin(request, db)
     form = await request.form()
-    values = {k: str(form.get(k) or "") for k in models.SOZLAMA_DEFAULTS if k != "logo"}
+    values = {k: str(form.get(k) or "") for k in models.ORG_SOZLAMALAR}
     url = values["tizim_manzili"].strip().rstrip("/")
     if url and not re.match(r"^https?://[^\s/]+(:\d+)?(/[^\s]*)?$", url):
         return redirect("/admin/sozlamalar?msg=Tizim manzili http:// yoki https:// bilan boshlanishi kerak&kind=error")
     values["tizim_manzili"] = url
     crud.set_sozlamalar(db, values)
     return redirect("/admin/sozlamalar?msg=Sozlamalar saqlandi")
+
+
+# ---------- Active Directory / LDAP sozlamalari ----------
+@app.post("/admin/sozlamalar/ldap")
+async def admin_ldap_save(request: Request, db: Session = Depends(get_db)):
+    """LDAP sozlamalarini saqlash yoki (action=test) saqlamasdan tekshirish."""
+    from urllib.parse import quote
+    from . import ldap_auth
+
+    require_admin(request, db)
+    form = await request.form()
+    old = crud.get_sozlamalar(db)
+    checkboxes = {"ldap_yoqilgan", "ldap_starttls", "ldap_sert_tekshir", "ldap_avto"}
+    values = {}
+    for k in models.LDAP_SOZLAMALAR:
+        if k in checkboxes:
+            values[k] = "1" if form.get(k) else ""
+        else:
+            values[k] = str(form.get(k) or "").strip()
+    values["ldap_rejim"] = "ldap" if values["ldap_rejim"] == "ldap" else "ad"
+    # Parol maydoni bo'sh qoldirilsa — eskisi saqlanadi (sahifada ko'rsatilmaydi)
+    if not values["ldap_bind_parol"] and not form.get("ldap_bind_parol_tozala"):
+        values["ldap_bind_parol"] = old.get("ldap_bind_parol", "")
+    _ = make_translator(get_lang(request))
+    if form.get("action") == "test":
+        ok, key, args = ldap_auth.test_connection(values, str(form.get("test_login") or "").strip(),
+                                                  str(form.get("test_parol") or ""))
+        msg = _(key, *args)
+        return redirect(f"/admin/sozlamalar?msg={quote(msg, safe='')}{'' if ok else '&kind=error'}#ldap")
+    if values["ldap_yoqilgan"] == "1":
+        if not values["ldap_server"]:
+            return redirect("/admin/sozlamalar?msg=" + quote(_("LDAP server manzili kiritilmagan"), safe="") + "&kind=error#ldap")
+        if values["ldap_rejim"] == "ad" and not values["ldap_domen"]:
+            return redirect("/admin/sozlamalar?msg=" + quote(_("AD domeni kiritilmagan"), safe="") + "&kind=error#ldap")
+        if values["ldap_rejim"] == "ldap" and not values["ldap_base_dn"]:
+            return redirect("/admin/sozlamalar?msg=" + quote(_("Qidiruv bazasi (Base DN) kiritilmagan"), safe="") + "&kind=error#ldap")
+    if values["ldap_filtr"] and "{login}" not in values["ldap_filtr"]:
+        return redirect("/admin/sozlamalar?msg=" + quote(_("Foydalanuvchi filtrida {login} bo'lishi kerak"), safe="") + "&kind=error#ldap")
+    crud.set_sozlamalar(db, values)
+    return redirect("/admin/sozlamalar?msg=Sozlamalar saqlandi#ldap")
 
 
 # ---------- Logotip ----------
@@ -1746,23 +1852,28 @@ def admin_page(request: Request, db: Session = Depends(get_db)):
 def admin_user_create(
     request: Request,
     login: str = Form(...),
-    password: str = Form(...),
+    password: str = Form(""),
     full_name: str = Form(""),
     tabel_raqami: str = Form(""),
     telefon: str = Form(""),
     izoh: str = Form(""),
     role: str = Form("user"),
+    auth_source: str = Form("local"),
     db: Session = Depends(get_db),
 ):
     admin = require_admin(request, db)
+    auth_source = "ldap" if auth_source == "ldap" else "local"
+    if auth_source == "local" and len(password) < 4:
+        return redirect("/admin?msg=Parol kamida 4 belgidan iborat bo'lishi kerak&kind=error")
     try:
         data = schemas.UserCreate(
-            login=login.strip(), password=password, full_name=full_name.strip(), role=role,
+            login=login.strip(), password=password if auth_source == "local" else "ldap-user",
+            full_name=full_name.strip(), role=role,
             tabel_raqami=tabel_raqami.strip() or None,
             telefon=telefon.strip() or None,
             izoh=izoh.strip() or None,
         )
-        crud.create_user(db, data, admin.id)
+        crud.create_user(db, data, admin.id, auth_source=auth_source)
     except Exception as e:
         return error_redirect("/admin", e)
     return redirect("/admin?msg=Foydalanuvchi qo'shildi")
@@ -1778,6 +1889,7 @@ def admin_user_update(
     telefon: str = Form(""),
     izoh: str = Form(""),
     role: str = Form("user"),
+    auth_source: str = Form(None),
     db: Session = Depends(get_db),
 ):
     admin = require_admin(request, db)
@@ -1787,6 +1899,9 @@ def admin_user_update(
     # O'zini o'zi user'ga tushira olmaydi (admin qulflanib qolishdan himoya)
     if user.id == admin.id and role != "admin":
         return redirect("/admin?msg=O'z rolingizni o'zgartira olmaysiz&kind=error")
+    new_source = auth_source if auth_source in ("local", "ldap") else user.auth_source
+    if user.id == admin.id and new_source != user.auth_source:
+        return redirect("/admin?msg=O'z kirish manbangizni o'zgartira olmaysiz&kind=error")
     try:
         # login yuborilmasa (eski forma) — o'zgarishsiz qoladi
         # Ixtiyoriy maydonlar: bo'sh qoldirilsa — tozalanadi (NULL)
@@ -1799,6 +1914,13 @@ def admin_user_update(
             izoh=(izoh or "").strip() or None,
         )
         crud.update_user(db, user, data, admin.id)
+        if new_source != user.auth_source:
+            user.auth_source = new_source
+            # LDAP'ga o'tganda mahalliy parol bekor qilinadi; mahalliyga qaytganda parolni admin o'rnatadi
+            user.password_hash = crud.LDAP_PASSWORD_HASH
+            db.commit()
+            if new_source == "local":
+                return redirect("/admin?msg=Foydalanuvchi yangilandi. Endi unga yangi parol o'rnating")
     except Exception as e:
         return error_redirect("/admin", e)
     return redirect("/admin?msg=Foydalanuvchi yangilandi")
@@ -1852,6 +1974,8 @@ def admin_user_reset_password(
     user = crud.get_user_by_id(db, user_id)
     if not user:
         return redirect("/admin?msg=Foydalanuvchi topilmadi&kind=error")
+    if user.auth_source == "ldap":
+        return redirect("/admin?msg=Active Directory foydalanuvchisining paroli domenda o'zgartiriladi&kind=error")
     if len(password) < 4:
         return redirect("/admin?msg=Parol kamida 4 belgidan iborat bo'lishi kerak&kind=error")
     crud.reset_password(db, user, password)

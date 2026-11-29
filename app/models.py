@@ -97,6 +97,8 @@ class User(Base):
     telefon = Column(String(30), nullable=True)
     izoh = Column(Text, nullable=True)
     role = Column(String(20), default="user", nullable=False)  # admin | user
+    # Kirish manbasi: local — tizimdagi parol, ldap — Active Directory / LDAP orqali
+    auth_source = Column(String(10), default="local", nullable=False)
     is_active = Column(Boolean, default=True)
     created_at = Column(DateTime, default=datetime.utcnow)
     created_by = Column(Integer, ForeignKey("users.id"), nullable=True)
@@ -231,7 +233,24 @@ SOZLAMA_DEFAULTS = {
     "topshiruvchi_fio": "",      # IT tomondan imzolovchi F.I.Sh.
     "tizim_manzili": "",         # QR kodlardagi manzil, masalan https://10.0.0.5 (bo'sh — joriy manzil)
     "logo": "",                  # DATA_DIR dagi logotip fayli nomi (masalan, logo.png)
+    # ---- Active Directory / LDAP ----
+    "ldap_yoqilgan": "",         # "1" — yoqilgan
+    "ldap_rejim": "ad",          # ad — Active Directory, ldap — boshqa LDAP (OpenLDAP va h.k.)
+    "ldap_server": "",           # ldap://dc1.example.local yoki ldaps://dc1.example.local (vergul bilan bir nechta)
+    "ldap_domen": "",            # AD: example.local (UPN) yoki EXAMPLE (NetBIOS)
+    "ldap_base_dn": "",          # qidiruv bazasi: DC=example,DC=local (AD'da bo'sh — domendan olinadi)
+    "ldap_bind_dn": "",          # xizmat hisobi (ldap rejimida qidiruv uchun; bo'sh — anonim)
+    "ldap_bind_parol": "",       # xizmat hisobi paroli
+    "ldap_filtr": "",            # foydalanuvchi filtri; bo'sh — AD: sAMAccountName, LDAP: uid
+    "ldap_guruh": "",            # faqat shu guruh a'zolari kira oladi (DN), bo'sh — hamma
+    "ldap_starttls": "",         # "1" — ldap:// ulanishda StartTLS
+    "ldap_sert_tekshir": "1",    # "1" — server sertifikatini tekshirish
+    "ldap_avto": "1",            # "1" — birinchi kirganda foydalanuvchini avtomatik yaratish (huquqsiz)
 }
+
+# Tashkilot sozlamalari formasi saqlaydigan kalitlar (logo va LDAP — alohida formalarda)
+ORG_SOZLAMALAR = ["org_nomi", "org_bolim", "shahar", "topshiruvchi_lavozim", "topshiruvchi_fio", "tizim_manzili"]
+LDAP_SOZLAMALAR = [k for k in SOZLAMA_DEFAULTS if k.startswith("ldap_")]
 
 
 class Taqsimot(Base):

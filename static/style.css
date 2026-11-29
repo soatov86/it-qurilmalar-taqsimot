@@ -1499,3 +1499,9 @@ pre.db-sql-error:not(.alert pre) {
 
 .settings-form .card-head { flex-direction: column; align-items: flex-start; gap: 2px; }
 td.inline-form { display: table-cell; }
+
+/* ===== LDAP sozlamalari ===== */
+.check-label { display: flex !important; align-items: center; gap: 8px; font-weight: 500; cursor: pointer; text-transform: none; letter-spacing: 0; }
+.check-label input[type="checkbox"] { width: 16px; height: 16px; margin: 0; accent-color: var(--primary); }
+.check-label.small { font-size: 0.8rem; margin-top: 6px; color: var(--muted); }
+.check-list { gap: 6px; }

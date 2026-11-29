@@ -580,6 +580,77 @@ _T = {
     "\"{0}\" maydoni uchun sana noto'g'ri: '{1}' (masalan: 25.11.2026)": (
         "Неверная дата в поле «{0}»: '{1}' (например: 25.11.2026)", "Invalid date in field \"{0}\": '{1}' (e.g. 25.11.2026)"),
     "\"{0}\" maydoni uchun son noto'g'ri: '{1}'": ("Неверное число в поле «{0}»: '{1}'", "Invalid number in field \"{0}\": '{1}'"),
+
+    # ---------- Active Directory / LDAP ----------
+    "Active Directory / LDAP orqali kirish": ("Вход через Active Directory / LDAP", "Sign-in with Active Directory / LDAP"),
+    "Xodimlar tizimga Windows (domen) login va paroli bilan kiradi. Mahalliy foydalanuvchilar (masalan, admin) avvalgidek o'z paroli bilan kiraveradi.": (
+        "Сотрудники входят со своим логином и паролем Windows (домена). Локальные пользователи (например, admin) входят со своим паролем, как и раньше.",
+        "Employees sign in with their Windows (domain) username and password. Local users (e.g. admin) keep signing in with their own password."),
+    "AD/LDAP orqali kirishni yoqish": ("Включить вход через AD/LDAP", "Enable AD/LDAP sign-in"),
+    "Server turi": ("Тип сервера", "Server type"),
+    "Boshqa LDAP (OpenLDAP, FreeIPA...)": ("Другой LDAP (OpenLDAP, FreeIPA...)", "Other LDAP (OpenLDAP, FreeIPA...)"),
+    "Server manzili": ("Адрес сервера", "Server address"),
+    "ldaps:// (636-port) tavsiya etiladi. Bir nechta server — vergul bilan.": (
+        "Рекомендуется ldaps:// (порт 636). Несколько серверов — через запятую.", "ldaps:// (port 636) is recommended. Several servers: separate with commas."),
+    "Domen": ("Домен", "Domain"),
+    "Foydalanuvchi login@domen ko'rinishida tekshiriladi (NetBIOS nomi ham bo'ladi: EXAMPLE).": (
+        "Пользователь проверяется как login@домен (можно и NetBIOS-имя: EXAMPLE).", "Users are checked as login@domain (a NetBIOS name such as EXAMPLE also works)."),
+    "Qidiruv bazasi (Base DN)": ("База поиска (Base DN)", "Search base (Base DN)"),
+    "AD'da bo'sh qoldirish mumkin — domendan olinadi.": ("Для AD можно оставить пустым — берётся из домена.", "Can be left empty for AD — derived from the domain."),
+    "Xizmat hisobi (Bind DN)": ("Служебная учётная запись (Bind DN)", "Service account (Bind DN)"),
+    "Foydalanuvchini qidirish uchun. Bo'sh — anonim qidiruv.": ("Для поиска пользователя. Пусто — анонимный поиск.", "Used to look up users. Empty: anonymous search."),
+    "Xizmat hisobi paroli": ("Пароль служебной учётной записи", "Service account password"),
+    "Saqlangan (o'zgartirish uchun yangisini kiriting)": ("Сохранён (введите новый, чтобы изменить)", "Saved (enter a new one to change it)"),
+    "Saqlangan parolni o'chirish": ("Удалить сохранённый пароль", "Remove the saved password"),
+    "Ruxsat berilgan guruh (ixtiyoriy)": ("Разрешённая группа (необязательно)", "Allowed group (optional)"),
+    "To'liq DN. Bo'sh bo'lsa — domendagi har qanday foydalanuvchi kira oladi.": (
+        "Полный DN. Если пусто — может войти любой пользователь домена.", "Full DN. If empty, any user in the domain can sign in."),
+    "Foydalanuvchi filtri (ixtiyoriy)": ("Фильтр пользователей (необязательно)", "User filter (optional)"),
+    "Bo'sh — AD: sAMAccountName, LDAP: uid. {login} o'rniga kiritilgan login qo'yiladi.": (
+        "Пусто — AD: sAMAccountName, LDAP: uid. Вместо {login} подставляется введённый логин.", "Empty: AD uses sAMAccountName, LDAP uses uid. {login} is replaced with the entered username."),
+    "Birinchi kirganda foydalanuvchini avtomatik yaratish (huquqlarsiz — admin keyin beradi)": (
+        "Создавать пользователя автоматически при первом входе (без прав — их выдаёт администратор)",
+        "Create the user automatically on first sign-in (with no permissions; an admin grants them later)"),
+    "ldap:// ulanishda StartTLS ishlatish": ("Использовать StartTLS для ldap://", "Use StartTLS for ldap://"),
+    "Server sertifikatini tekshirish": ("Проверять сертификат сервера", "Verify the server certificate"),
+    "Diqqat: ldap:// orqali parollar shifrlanmay yuboriladi. ldaps:// yoki StartTLS ishlating.": (
+        "Внимание: через ldap:// пароли передаются без шифрования. Используйте ldaps:// или StartTLS.",
+        "Warning: ldap:// sends passwords unencrypted. Use ldaps:// or StartTLS."),
+    "Ulanishni tekshirish": ("Проверка подключения", "Test the connection"),
+    "Yuqoridagi qiymatlar saqlanmasdan sinaladi. Login kiritilsa — shu foydalanuvchi bilan to'liq kirish tekshiriladi.": (
+        "Значения выше проверяются без сохранения. Если указан логин — проверяется полный вход этим пользователем.",
+        "The values above are tested without saving. If a username is given, a full sign-in with it is tested."),
+    "Sinov logini": ("Тестовый логин", "Test username"),
+    "Sinov paroli": ("Тестовый пароль", "Test password"),
+    "Tekshirish": ("Проверить", "Test"),
+    "Kirish manbasi": ("Способ входа", "Sign-in method"),
+    "Tizim paroli": ("Пароль системы", "System password"),
+    "Active Directory / LDAP": ("Active Directory / LDAP", "Active Directory / LDAP"),
+    "Active Directory / LDAP orqali kiradi": ("Входит через Active Directory / LDAP", "Signs in with Active Directory / LDAP"),
+    "AD'da login — domen hisobi nomi (sAMAccountName), masalan: karimov": (
+        "Для AD логин — имя учётной записи домена (sAMAccountName), например: karimov", "For AD the username is the domain account name (sAMAccountName), e.g. karimov"),
+    "Active Directory foydalanuvchisining paroli domenda o'zgartiriladi": (
+        "Пароль пользователя Active Directory меняется в домене", "An Active Directory user's password is changed in the domain"),
+    "O'z kirish manbangizni o'zgartira olmaysiz": ("Нельзя изменить собственный способ входа", "You can't change your own sign-in method"),
+    "Foydalanuvchi yangilandi. Endi unga yangi parol o'rnating": ("Пользователь обновлён. Теперь задайте ему новый пароль", "User updated. Now set a new password for them"),
+    "Domen serveriga ulanib bo'lmadi. Keyinroq urinib ko'ring yoki administratorga murojaat qiling.": (
+        "Не удалось подключиться к серверу домена. Попробуйте позже или обратитесь к администратору.",
+        "Couldn't reach the domain server. Try again later or contact the administrator."),
+    "AD domeni kiritilmagan": ("Не указан домен AD", "The AD domain is not set"),
+    "LDAP server manzili kiritilmagan": ("Не указан адрес LDAP-сервера", "The LDAP server address is not set"),
+    "LDAP server manzili noto'g'ri: {0}": ("Неверный адрес LDAP-сервера: {0}", "Invalid LDAP server address: {0}"),
+    "LDAP serverga ulanib bo'lmadi: {0}": ("Не удалось подключиться к LDAP-серверу: {0}", "Couldn't connect to the LDAP server: {0}"),
+    "LDAP qidiruv xatosi: {0}": ("Ошибка поиска LDAP: {0}", "LDAP search error: {0}"),
+    "StartTLS ishlamadi: {0}": ("StartTLS не сработал: {0}", "StartTLS failed: {0}"),
+    "Qidiruv bazasi (Base DN) kiritilmagan": ("Не указана база поиска (Base DN)", "The search base (Base DN) is not set"),
+    "Foydalanuvchi filtrida {login} bo'lishi kerak": ("Фильтр пользователей должен содержать {login}", "The user filter must contain {login}"),
+    "Xizmat hisobi bilan bog'lanib bo'lmadi: {0}": ("Не удалось войти служебной учётной записью: {0}", "Couldn't bind with the service account: {0}"),
+    "Serverga ulanildi, lekin bog'lanish rad etildi: {0}": ("Подключение есть, но вход отклонён: {0}", "Connected, but the bind was rejected: {0}"),
+    "Serverga ulanish muvaffaqiyatli": ("Подключение к серверу успешно", "Connected to the server successfully"),
+    "Ulanish bor, lekin login/parol noto'g'ri yoki foydalanuvchi guruhga a'zo emas": (
+        "Подключение есть, но логин/пароль неверны или пользователь не состоит в группе",
+        "Connected, but the username/password is wrong or the user is not in the group"),
+    "Muvaffaqiyatli: {0} ({1}) kira oladi": ("Успешно: {0} ({1}) может войти", "Success: {0} ({1}) can sign in"),
 }
 
 # Tez qidirish uchun: til -> {uz: tarjima}

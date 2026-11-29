@@ -44,7 +44,7 @@
         <tbody>
             {% for u, perm_count in user_info %}
             <tr{% if u.is_active is false %} class="row-disabled"{% endif %}>
-                <td><strong>{{ u.login }}</strong></td>
+                <td><strong>{{ u.login }}</strong>{% if u.auth_source == 'ldap' %} <span class="badge badge-user" title="{{ _('Active Directory / LDAP orqali kiradi') }}">AD</span>{% endif %}</td>
                 <td>{{ u.full_name or '—' }}</td>
                 <td>{{ u.tabel_raqami or '—' }}</td>
                 <td class="nowrap">{{ u.telefon or '—' }}</td>
@@ -75,9 +75,11 @@
                     {% if u.role != 'admin' %}
                     <a href="/admin/permissions?user_id={{ u.id }}" class="btn btn-sm btn-primary" title="{{ _('Huquqlar') }}" aria-label="{{ _('Huquqlar') }}">{{ icon('lock') }}</a>
                     {% endif %}
+                    {% if u.auth_source != 'ldap' %}
                     <button class="btn btn-sm btn-warning" data-id="{{ u.id }}" data-login="{{ u.login }}"
                             title="{{ _('Parolni yangilash') }}" aria-label="{{ _('Parolni yangilash') }}"
                             onclick="openPassModal(this)">{{ icon('key') }}</button>
+                    {% endif %}
                     {% if u.id != current_admin_id %}
                     {% if u.is_active is false %}
                     <button class="btn btn-sm btn-primary" title="{{ _('Faollashtirish') }}" aria-label="{{ _('Faollashtirish') }}"
@@ -91,6 +93,7 @@
                     <button class="btn btn-sm btn-warning" title="{{ _('Tahrirlash') }}"
                             data-id="{{ u.id }}" data-login="{{ u.login }}" data-full-name="{{ u.full_name or '' }}" data-role="{{ u.role }}"
                             data-tabel="{{ u.tabel_raqami or '' }}" data-telefon="{{ u.telefon or '' }}" data-izoh="{{ u.izoh or '' }}"
+                            data-auth="{{ u.auth_source or 'local' }}"
                             onclick="openEditUserModal(this)">{{ icon('edit') }}</button>
                     <button class="btn btn-sm btn-danger" title="{{ _("O'chirish") }}" data-id="{{ u.id }}" data-login="{{ u.login }}"
                             onclick="deleteUser(this)">{{ icon('trash') }}</button>
@@ -114,8 +117,15 @@
                 <input type="text" name="login" required minlength="3" maxlength="50" placeholder="{{ _('Masalan: karimov') }}">
             </div>
             <div class="form-group">
+                <label>{{ _("Kirish manbasi") }}</label>
+                <select name="auth_source" id="add_auth_source" onchange="syncAuthSource()">
+                    <option value="local">{{ _("Tizim paroli") }}</option>
+                    <option value="ldap">{{ _("Active Directory / LDAP") }}</option>
+                </select>
+            </div>
+            <div class="form-group" id="add_password_group">
                 <label>{{ _("Parol *") }}</label>
-                <input type="password" name="password" required minlength="4" placeholder="{{ _('Kamida 4 belgi') }}">
+                <input type="password" name="password" id="add_password" required minlength="4" placeholder="{{ _('Kamida 4 belgi') }}">
             </div>
             <div class="form-group">
                 <label>{{ _("Ism familiyasi") }}</label>
@@ -176,6 +186,14 @@
                     <option value="admin">{{ _("Admin (to'liq huquqlar)") }}</option>
                 </select>
             </div>
+            <div class="form-group">
+                <label>{{ _("Kirish manbasi") }}</label>
+                <select name="auth_source" id="edit_user_auth">
+                    <option value="local">{{ _("Tizim paroli") }}</option>
+                    <option value="ldap">{{ _("Active Directory / LDAP") }}</option>
+                </select>
+                <small class="form-hint">{{ _("AD'da login — domen hisobi nomi (sAMAccountName), masalan: karimov") }}</small>
+            </div>
             <div class="form-group form-full">
                 <label>{{ _("Izoh") }}</label>
                 <textarea name="izoh" id="edit_user_izoh" rows="2" maxlength="1000" placeholder="{{ _('Ixtiyoriy') }}"></textarea>
@@ -212,7 +230,16 @@
 <script>
 initDataTable('users', 10);
 function openAddUserModal() {
+    syncAuthSource();
     document.getElementById('add-user-modal').classList.remove('hidden');
+}
+// AD/LDAP foydalanuvchisi uchun parol kerak emas (domenda tekshiriladi)
+function syncAuthSource() {
+    var ldap = document.getElementById('add_auth_source').value === 'ldap';
+    var pw = document.getElementById('add_password');
+    document.getElementById('add_password_group').classList.toggle('hidden', ldap);
+    pw.required = !ldap;
+    pw.disabled = ldap;
 }
 // Qiymatlar data-* atributlaridan olinadi (ismda apostrof bo'lsa ham JS buzilmaydi)
 function openEditUserModal(btn) {
@@ -224,6 +251,7 @@ function openEditUserModal(btn) {
     document.getElementById('edit_user_tabel').value = d.tabel || '';
     document.getElementById('edit_user_telefon').value = d.telefon || '';
     document.getElementById('edit_user_izoh').value = d.izoh || '';
+    document.getElementById('edit_user_auth').value = d.auth || 'local';
     document.getElementById('edit-user-modal').classList.remove('hidden');
     document.getElementById('edit_user_login').focus();
 }

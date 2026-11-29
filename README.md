@@ -35,6 +35,8 @@ with full history, permissions, Excel export and a UI in **Uzbek, Russian and En
 - **Custom fields** — add your own device fields in *Admin → Settings* (text, date or number:
   MAC / IP address, warranty end, price, location…); they appear as filterable table columns,
   in the device form and card, and in Excel export / import
+- **Active Directory / LDAP sign-in** — employees use their domain password; optional allowed
+  group; first-time users are created without permissions; local accounts keep working
 - **Your organization** — logo (sidebar, sign-in page, acts), organization details, renaming or
   merging device types across all devices
 - **Excel export** — respects the current filters; 100 000 rows in ~2.5 s
@@ -188,6 +190,29 @@ docker compose -f docker-compose.yml -f docker-compose.https.yml up -d --build
 - Logs: `docker compose logs -f` · stop: `docker compose down` · update: `git pull` then the `up` command again.
 - The container runs as a non-root user and has a health check (`docker ps` shows `healthy`).
 
+### Active Directory / LDAP sign-in
+
+Employees can sign in with their Windows (domain) username and password.
+Set it up in **Admin → Settings → Active Directory / LDAP**:
+
+| Field | Active Directory example |
+|---|---|
+| Server address | `ldaps://dc1.example.local` (several: comma-separated) |
+| Domain | `example.local` (or the NetBIOS name `EXAMPLE`) |
+| Search base | empty — derived from the domain (`DC=example,DC=local`) |
+| Allowed group | optional, e.g. `CN=IT-Equipment,OU=Groups,DC=example,DC=local` (nested groups count) |
+
+- **Test** checks the values without saving; enter a test username/password to try a full sign-in.
+- With *create automatically* on, a domain user who signs in for the first time gets an account
+  **with no permissions** — an admin then grants them in *Permissions*. Admins can also add AD users
+  by hand (*Sign-in method: Active Directory / LDAP*, no password).
+- Local users (including `admin`) keep their own passwords, so you can't lock yourself out if the
+  domain controller is down. Blocking a user in the admin panel works for AD users too.
+- Use `ldaps://` (port 636) or StartTLS: plain `ldap://` sends passwords unencrypted. If the domain
+  CA is not trusted by the server, untick *Verify the server certificate* (or install the CA).
+- Other LDAP servers (OpenLDAP, FreeIPA…): choose *Other LDAP*, set the search base and a service
+  account (Bind DN) used to look users up; the default filter is `(uid={login})`.
+
 ### Settings (`.env`)
 
 Copy `.env.example` to `.env` and edit: `HOST`, `PORT`, `SSL`, `SSL_CERT`, `SSL_KEY`,
@@ -240,6 +265,8 @@ python test_import.py
 python test_block_izoh.py
 python test_akt_qr.py
 python test_maydonlar.py
+python test_ldap_unit.py
+python test_ldap.py    # LDAP_URL=... bilan — haqiqiy LDAP server sinovi
 ```
 
 GitHub Actions runs the same suite on every push (Python 3.10, 3.12, 3.13).
@@ -275,6 +302,8 @@ qaytarib olish va hisobdan chiqarishni yurituvchi veb-ilova.
 - **Qo'shimcha maydonlar** — *Admin → Sozlamalar* da qurilmalar uchun o'z maydonlaringiz (matn, sana
   yoki son: MAC / IP manzil, kafolat muddati, narxi, joylashuvi…); ular jadvalda filtrli ustun,
   formada, qurilma kartasida va Excel eksport / importda chiqadi
+- **Active Directory / LDAP orqali kirish** — xodimlar domen paroli bilan kiradi; ruxsat berilgan
+  guruh (ixtiyoriy); birinchi kirganlar huquqsiz yaratiladi; mahalliy hisoblar ishlayveradi
 - **Tashkilotingizga moslash** — logotip (yon panel, kirish sahifasi, dalolatnoma), tashkilot
   ma'lumotlari, qurilma turlarini barcha qurilmalarda qayta nomlash yoki birlashtirish
 - **Excel eksport** — joriy filtrlar bilan; 100 000 qator ~2.5 soniyada
@@ -385,6 +414,14 @@ Har bir distributiv uchun batafsil: <https://docs.docker.com/engine/install/>.
 - Korporativ proksi — *Docker Desktop → Settings → Resources → Proxies*.
 
 </details>
+
+**Active Directory / LDAP orqali kirish:** *Admin → Sozlamalar → Active Directory / LDAP* da
+server (`ldaps://dc1.example.local`), domen (`example.local`) va ixtiyoriy ruxsat berilgan guruh (DN)
+kiritiladi; **Tekshirish** tugmasi qiymatlarni saqlamasdan sinaydi. Domendan birinchi kirgan xodim
+**huquqlarsiz** avtomatik yaratiladi — admin keyin huquq beradi (yoki admin AD foydalanuvchisini o'zi
+qo'shadi: *Kirish manbasi: Active Directory / LDAP*, parolsiz). Mahalliy foydalanuvchilar (`admin`)
+o'z paroli bilan kiraveradi — domen serveri ishlamasa ham tizimdan chetda qolmaysiz.
+`ldaps://` (636-port) yoki StartTLS ishlating: `ldap://` parollarni shifrlanmay yuboradi.
 
 **Sozlamalar:** `.env.example` ni `.env` ga nusxalab tahrirlang (port, HTTPS, admin paroli, baza yo'li).
 

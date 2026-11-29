@@ -59,6 +59,91 @@
     </form>
 </div>
 
+<!-- Active Directory / LDAP -->
+<div class="card settings-form" id="ldap">
+    <div class="card-head"><h2>{{ _("Active Directory / LDAP orqali kirish") }}</h2><small>{{ _("Xodimlar tizimga Windows (domen) login va paroli bilan kiradi. Mahalliy foydalanuvchilar (masalan, admin) avvalgidek o'z paroli bilan kiraveradi.") }}</small></div>
+    <form method="post" action="/admin/sozlamalar/ldap" class="form-grid" autocomplete="off">
+        <div class="form-group form-group-section">
+            <label class="check-label"><input type="checkbox" name="ldap_yoqilgan" value="1" {{ 'checked' if soz.ldap_yoqilgan == '1' }}> {{ _("AD/LDAP orqali kirishni yoqish") }}</label>
+        </div>
+        <div class="form-group">
+            <label for="ldap_rejim">{{ _("Server turi") }}</label>
+            <select name="ldap_rejim" id="ldap_rejim" onchange="syncLdapMode()">
+                <option value="ad" {{ 'selected' if soz.ldap_rejim != 'ldap' }}>Active Directory</option>
+                <option value="ldap" {{ 'selected' if soz.ldap_rejim == 'ldap' }}>{{ _("Boshqa LDAP (OpenLDAP, FreeIPA...)") }}</option>
+            </select>
+        </div>
+        <div class="form-group">
+            <label for="ldap_server">{{ _("Server manzili") }}</label>
+            <input type="text" name="ldap_server" id="ldap_server" value="{{ soz.ldap_server }}" placeholder="ldaps://dc1.example.local" maxlength="500">
+            <small class="form-hint">{{ _("ldaps:// (636-port) tavsiya etiladi. Bir nechta server — vergul bilan.") }}</small>
+        </div>
+        <div class="form-group ldap-ad">
+            <label for="ldap_domen">{{ _("Domen") }}</label>
+            <input type="text" name="ldap_domen" id="ldap_domen" value="{{ soz.ldap_domen }}" placeholder="example.local" maxlength="500">
+            <small class="form-hint">{{ _("Foydalanuvchi login@domen ko'rinishida tekshiriladi (NetBIOS nomi ham bo'ladi: EXAMPLE).") }}</small>
+        </div>
+        <div class="form-group">
+            <label for="ldap_base_dn">{{ _("Qidiruv bazasi (Base DN)") }}</label>
+            <input type="text" name="ldap_base_dn" id="ldap_base_dn" value="{{ soz.ldap_base_dn }}" placeholder="DC=example,DC=local" maxlength="500">
+            <small class="form-hint ldap-ad">{{ _("AD'da bo'sh qoldirish mumkin — domendan olinadi.") }}</small>
+        </div>
+        <div class="form-group ldap-generic">
+            <label for="ldap_bind_dn">{{ _("Xizmat hisobi (Bind DN)") }}</label>
+            <input type="text" name="ldap_bind_dn" id="ldap_bind_dn" value="{{ soz.ldap_bind_dn }}" placeholder="cn=reader,dc=example,dc=org" maxlength="500">
+            <small class="form-hint">{{ _("Foydalanuvchini qidirish uchun. Bo'sh — anonim qidiruv.") }}</small>
+        </div>
+        <div class="form-group ldap-generic">
+            <label for="ldap_bind_parol">{{ _("Xizmat hisobi paroli") }}</label>
+            <input type="password" name="ldap_bind_parol" id="ldap_bind_parol" autocomplete="new-password" maxlength="500"
+                   placeholder="{{ _('Saqlangan (o\'zgartirish uchun yangisini kiriting)') if soz.ldap_bind_parol else '' }}">
+            {% if soz.ldap_bind_parol %}<label class="check-label small"><input type="checkbox" name="ldap_bind_parol_tozala" value="1"> {{ _("Saqlangan parolni o'chirish") }}</label>{% endif %}
+        </div>
+        <div class="form-group">
+            <label for="ldap_guruh">{{ _("Ruxsat berilgan guruh (ixtiyoriy)") }}</label>
+            <input type="text" name="ldap_guruh" id="ldap_guruh" value="{{ soz.ldap_guruh }}" placeholder="CN=IT-Qurilmalar,OU=Groups,DC=example,DC=local" maxlength="500">
+            <small class="form-hint">{{ _("To'liq DN. Bo'sh bo'lsa — domendagi har qanday foydalanuvchi kira oladi.") }}</small>
+        </div>
+        <div class="form-group">
+            <label for="ldap_filtr">{{ _("Foydalanuvchi filtri (ixtiyoriy)") }}</label>
+            <input type="text" name="ldap_filtr" id="ldap_filtr" value="{{ soz.ldap_filtr }}" placeholder="(sAMAccountName={login})" maxlength="500">
+            <small class="form-hint">{{ _("Bo'sh — AD: sAMAccountName, LDAP: uid. {login} o'rniga kiritilgan login qo'yiladi.") }}</small>
+        </div>
+        <div class="form-group form-group-section check-list">
+            <label class="check-label"><input type="checkbox" name="ldap_avto" value="1" {{ 'checked' if soz.ldap_avto == '1' }}> {{ _("Birinchi kirganda foydalanuvchini avtomatik yaratish (huquqlarsiz — admin keyin beradi)") }}</label>
+            <label class="check-label"><input type="checkbox" name="ldap_starttls" value="1" {{ 'checked' if soz.ldap_starttls == '1' }}> {{ _("ldap:// ulanishda StartTLS ishlatish") }}</label>
+            <label class="check-label"><input type="checkbox" name="ldap_sert_tekshir" value="1" {{ 'checked' if soz.ldap_sert_tekshir == '1' }}> {{ _("Server sertifikatini tekshirish") }}</label>
+            {% if soz.ldap_server.startswith('ldap://') and soz.ldap_starttls != '1' %}
+            <small class="form-hint settings-warn">{{ _("Diqqat: ldap:// orqali parollar shifrlanmay yuboriladi. ldaps:// yoki StartTLS ishlating.") }}</small>
+            {% endif %}
+        </div>
+        <div class="form-group form-group-section">
+            <label>{{ _("Ulanishni tekshirish") }}</label>
+            <small class="form-hint">{{ _("Yuqoridagi qiymatlar saqlanmasdan sinaladi. Login kiritilsa — shu foydalanuvchi bilan to'liq kirish tekshiriladi.") }}</small>
+        </div>
+        <div class="form-group">
+            <label for="test_login">{{ _("Sinov logini") }}</label>
+            <input type="text" name="test_login" id="test_login" autocomplete="off" maxlength="100">
+        </div>
+        <div class="form-group">
+            <label for="test_parol">{{ _("Sinov paroli") }}</label>
+            <input type="password" name="test_parol" id="test_parol" autocomplete="new-password" maxlength="200">
+        </div>
+        <div class="form-actions">
+            <button type="submit" name="action" value="save" class="btn btn-primary">{{ icon('save') }}{{ _("Saqlash") }}</button>
+            <button type="submit" name="action" value="test" class="btn btn-secondary">{{ icon('zap') }}{{ _("Tekshirish") }}</button>
+        </div>
+    </form>
+</div>
+<script>
+function syncLdapMode() {
+    var ad = document.getElementById('ldap_rejim').value === 'ad';
+    document.querySelectorAll('#ldap .ldap-ad').forEach(function (e) { e.classList.toggle('hidden', !ad); });
+    document.querySelectorAll('#ldap .ldap-generic').forEach(function (e) { e.classList.toggle('hidden', ad); });
+}
+syncLdapMode();
+</script>
+
 <!-- Logotip -->
 <div class="card settings-form" id="logo">
     <div class="card-head"><h2>{{ _("Logotip") }}</h2><small>{{ _("Yon panel, kirish sahifasi va dalolatnomada ko'rsatiladi. PNG, JPG, WEBP yoki GIF, 1 MB gacha.") }}</small></div>

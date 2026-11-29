@@ -63,6 +63,61 @@ jobs:
       - name: Custom fields, device types & logo tests
         run: python test_maydonlar.py
 
+      - name: AD/LDAP tests (unit + without a directory server)
+        run: |
+          python test_ldap_unit.py
+          python test_ldap.py
+
+      - name: Server log
+        if: always()
+        run: cat server.log
+
+  # AD/LDAP orqali kirish: haqiqiy OpenLDAP serveri bilan to'liq sinov
+  ldap:
+    runs-on: ubuntu-latest
+    services:
+      openldap:
+        image: osixia/openldap:1.5.0
+        env:
+          LDAP_ORGANISATION: Example
+          LDAP_DOMAIN: example.org
+          LDAP_ADMIN_PASSWORD: admin
+        ports:
+          - 389:389
+    steps:
+      - uses: actions/checkout@v5
+
+      - uses: actions/setup-python@v6
+        with:
+          python-version: "3.12"
+          cache: pip
+
+      - name: Install dependencies
+        run: python -m pip install -r requirements.txt
+
+      - name: Wait for OpenLDAP
+        run: |
+          for i in $(seq 1 30); do
+            python -c "from ldap3 import Server, Connection; Connection(Server('ldap://127.0.0.1:389'), 'cn=admin,dc=example,dc=org', 'admin', auto_bind=True)" && break
+            sleep 2
+          done
+
+      - name: Start server (fresh database)
+        run: |
+          python -m uvicorn app.main:app --host 127.0.0.1 --port 8000 > server.log 2>&1 &
+          for i in $(seq 1 30); do
+            curl -sf http://127.0.0.1:8000/login > /dev/null && break
+            sleep 1
+          done
+
+      - name: LDAP login tests against OpenLDAP
+        env:
+          LDAP_URL: ldap://127.0.0.1:389
+          LDAP_BASE: dc=example,dc=org
+          LDAP_ADMIN_DN: cn=admin,dc=example,dc=org
+          LDAP_ADMIN_PW: admin
+        run: python test_ldap.py
+
       - name: Server log
         if: always()
         run: cat server.log
