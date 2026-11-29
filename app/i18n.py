@@ -757,6 +757,148 @@ _T = {
     "Qurilma turi": ("Тип устройства", "Device type"),
     "Tiklashdan oldingi zaxira": ("Копия перед восстановлением", "Backup before restore"),
     "cheksiz": ("бессрочно", "forever"),
+    # ---------- Xavfsizlik ----------
+    "Xavfsizlik": ("Безопасность", "Security"),
+    "Profil": ("Профиль", "Profile"),
+    "Profil va xavfsizlik": ("Профиль и безопасность", "Profile and security"),
+    "Xavfsizlik tekshiruvidan o'tmadi": ("Проверка безопасности не пройдена", "Security check failed"),
+    "So'rov boshqa saytdan yuborilgan yoki sahifa eskirgan (masalan, qayta kirganingizdan keyin).": (
+        "Запрос отправлен с другого сайта или страница устарела (например, после повторного входа).",
+        "The request came from another site or the page is out of date (for example, after you signed in again)."),
+    "Sahifani yangilab, amalni qaytadan bajaring.": ("Обновите страницу и повторите действие.", "Reload the page and try again."),
+    # Parol talablari
+    "Parol talablari": ("Требования к паролю", "Password requirements"),
+    "Parol talablari va ikki bosqichli kirish. Yangi talablar parol keyingi marta o'rnatilganda qo'llanadi (Active Directory foydalanuvchilariga taalluqli emas).": (
+        "Требования к паролю и двухэтапный вход. Новые требования применяются при следующей смене пароля (не касаются пользователей Active Directory).",
+        "Password requirements and two-step sign-in. New requirements apply the next time a password is set (not to Active Directory users)."),
+    "Parolning eng kam uzunligi": ("Минимальная длина пароля", "Minimum password length"),
+    "Parol amal qilish muddati (kun)": ("Срок действия пароля (дней)", "Password expires after (days)"),
+    "Muddat o'tgach, kirgandan so'ng yangi parol so'raladi. 0 — muddatsiz.": (
+        "По истечении срока после входа будет запрошен новый пароль. 0 — бессрочно.",
+        "After this period a new password is required after sign-in. 0 means never."),
+    "Harf va raqam bo'lishi shart": ("Обязательны буквы и цифры", "Must contain letters and digits"),
+    "Katta va kichik harf bo'lishi shart": ("Обязательны заглавные и строчные буквы", "Must contain upper and lower case letters"),
+    "Maxsus belgi bo'lishi shart": ("Обязателен спецсимвол", "Must contain a special character"),
+    "Talabga mos bo'lmagan parolni kirishda almashtirish": (
+        "Требовать смену пароля, не отвечающего требованиям, при входе", "Require a password change at sign-in if it doesn't meet the requirements"),
+    "Oxirgi belgi yoqilsa, eski oddiy parol bilan kirgan foydalanuvchidan darhol yangi parol so'raladi. Login, juda oddiy parollar (12345678, password...) har doim rad etiladi.": (
+        "Если включить последний пункт, у пользователя со старым простым паролем сразу после входа будет запрошен новый. Логин и слишком простые пароли (12345678, password...) не принимаются никогда.",
+        "With the last option on, a user who signs in with an old weak password is asked for a new one right away. The login itself and very common passwords (12345678, password...) are always rejected."),
+    "Kamida {0} belgi": ("Минимум {0} символов", "At least {0} characters"),
+    "harf va raqam": ("буквы и цифры", "letters and digits"),
+    "katta va kichik harf": ("заглавные и строчные буквы", "upper and lower case"),
+    "maxsus belgi": ("спецсимвол", "a special character"),
+    "muddatsiz": ("бессрочно", "never"),
+    "Parol kamida {0} belgidan iborat bo'lishi kerak": ("Пароль должен содержать не менее {0} символов", "The password must be at least {0} characters long"),
+    "Parol {0} belgidan oshmasligi kerak": ("Пароль не должен превышать {0} символов", "The password must be at most {0} characters long"),
+    "Parolda harf ham, raqam ham bo'lishi kerak": ("Пароль должен содержать и буквы, и цифры", "The password must contain both letters and digits"),
+    "Parolda katta va kichik harflar bo'lishi kerak": ("Пароль должен содержать заглавные и строчные буквы", "The password must contain upper and lower case letters"),
+    "Parolda kamida bitta maxsus belgi bo'lishi kerak (masalan, ! @ # -)": (
+        "Пароль должен содержать хотя бы один спецсимвол (например, ! @ # -)", "The password must contain at least one special character (for example ! @ # -)"),
+    "Parolda login bo'lmasligi kerak": ("Пароль не должен содержать логин", "The password must not contain the login"),
+    "Bu parol juda oddiy — boshqasini tanlang": ("Этот пароль слишком простой — выберите другой", "This password is too common, choose another one"),
+    "Birinchi kirishda parolni almashtirsin": ("Сменить пароль при первом входе", "Change password at first sign-in"),
+    "Keyingi kirishda parolni almashtirsin": ("Сменить пароль при следующем входе", "Change password at next sign-in"),
+    "Keyingi kirishda parolni almashtiradi": ("Сменит пароль при следующем входе", "Will change the password at next sign-in"),
+    "Keyingi kirishda parolni almashtirish": ("Смена пароля при следующем входе", "Change password at next sign-in"),
+    "Foydalanuvchining ochiq sessiyalari yopiladi.": ("Открытые сеансы пользователя будут закрыты.", "The user's open sessions will be closed."),
+    # Profil
+    "Parolni almashtirish": ("Смена пароля", "Change password"),
+    "Talab:": ("Требование:", "Requirement:"),
+    "Parol har {0} kunda almashtirilishi kerak.": ("Пароль нужно менять каждые {0} дней.", "The password must be changed every {0} days."),
+    "Joriy parol": ("Текущий пароль", "Current password"),
+    "Yangi parol": ("Новый пароль", "New password"),
+    "Yangi parolni takrorlang": ("Повторите новый пароль", "Repeat the new password"),
+    "Joriy parol noto'g'ri": ("Текущий пароль неверен", "The current password is wrong"),
+    "Yangi parol va tasdiq bir xil emas": ("Новый пароль и подтверждение не совпадают", "The new password and its confirmation don't match"),
+    "Yangi parol eskisidan farq qilishi kerak": ("Новый пароль должен отличаться от старого", "The new password must differ from the old one"),
+    "Parol almashtirildi. Boshqa qurilmalardagi sessiyalar yopildi.": (
+        "Пароль изменён. Сеансы на других устройствах закрыты.", "Password changed. Sessions on other devices were closed."),
+    "Parolingiz muddati tugagan.": ("Срок действия вашего пароля истёк.", "Your password has expired."),
+    "Administrator parolingizni almashtirishni talab qildi.": ("Администратор потребовал сменить пароль.", "The administrator asked you to change your password."),
+    "Davom etish uchun yangi parol o'rnating.": ("Чтобы продолжить, установите новый пароль.", "Set a new password to continue."),
+    "Siz Windows (domen) hisobingiz bilan kirasiz — parol domenda o'zgartiriladi (Ctrl+Alt+Del → Parolni o'zgartirish).": (
+        "Вы входите с учётной записью Windows (домена) — пароль меняется в домене (Ctrl+Alt+Del → Изменить пароль).",
+        "You sign in with your Windows (domain) account, so the password is changed in the domain (Ctrl+Alt+Del → Change a password)."),
+    "Sessiyalar": ("Сеансы", "Sessions"),
+    "Boshqa kompyuter yoki telefonda tizimdan chiqish esdan chiqqan bo'lsa — ulardagi barcha sessiyalarni yoping. Shu brauzer tizimda qoladi.": (
+        "Если вы забыли выйти на другом компьютере или телефоне — закройте все сеансы на них. Этот браузер останется в системе.",
+        "If you forgot to sign out on another computer or phone, close all sessions there. This browser stays signed in."),
+    "Boshqa qurilmalardagi sessiyalarni yopish": ("Закрыть сеансы на других устройствах", "Sign out other devices"),
+    "Boshqa qurilmalardagi sessiyalar yopildi": ("Сеансы на других устройствах закрыты", "Other devices were signed out"),
+    # Ikki bosqichli kirish
+    "Ikki bosqichli kirish": ("Двухэтапный вход", "Two-step sign-in"),
+    "Ikkinchi bosqich": ("Второй этап", "Second step"),
+    "Ixtiyoriy": ("По желанию", "Optional"),
+    "Adminlar uchun majburiy": ("Обязательно для админов", "Required for admins"),
+    "Hamma uchun majburiy": ("Обязательно для всех", "Required for everyone"),
+    "Har kim o'zi yoqadi: Profil → Ikki bosqichli kirish. Majburiy bo'lsa, yoqmagan foydalanuvchi kirgandan so'ng avval uni sozlaydi (siz ham).": (
+        "Каждый включает сам: Профиль → Двухэтапный вход. Если обязательно, пользователь без него после входа сначала настраивает его (вы тоже).",
+        "Everyone turns it on themselves: Profile → Two-step sign-in. When required, a user without it must set it up right after signing in (you too)."),
+    "Paroldan tashqari telefondagi ilova (Google Authenticator, Microsoft Authenticator, Aegis va h.k.) bergan 6 xonali kod so'raladi. Parol boshqalarga ma'lum bo'lib qolsa ham hisobingizga kira olishmaydi.": (
+        "Кроме пароля запрашивается 6-значный код из приложения на телефоне (Google Authenticator, Microsoft Authenticator, Aegis и др.). Даже зная пароль, другие не смогут войти.",
+        "Besides the password, a 6-digit code from an app on your phone (Google Authenticator, Microsoft Authenticator, Aegis, etc.) is required. Others can't sign in even if they learn your password."),
+    "Yoqilgan": ("Включён", "On"),
+    "O'chiq": ("Выключен", "Off"),
+    "Yoqish": ("Включить", "Turn on"),
+    "Qolgan zaxira kodlar: {0} ta.": ("Осталось резервных кодов: {0}.", "Backup codes left: {0}."),
+    "Yangi kodlar yarating.": ("Создайте новые коды.", "Create new codes."),
+    "Ilovadagi joriy kod (yoki zaxira kod)": ("Текущий код из приложения (или резервный код)", "Current code from the app (or a backup code)"),
+    "Yangi zaxira kodlar": ("Новые резервные коды", "New backup codes"),
+    "Ikki bosqichli kirishni o'chirasizmi?": ("Отключить двухэтапный вход?", "Turn off two-step sign-in?"),
+    "Siz uchun ikki bosqichli kirish majburiy — uni o'chirib bo'lmaydi. Telefon almashganda administrator uni bekor qilib beradi.": (
+        "Для вас двухэтапный вход обязателен — его нельзя отключить. При смене телефона администратор может его сбросить.",
+        "Two-step sign-in is required for you and can't be turned off. If you change phones, the administrator can reset it."),
+    "Siz uchun ikki bosqichli kirish majburiy. Davom etish uchun uni yoqing.": (
+        "Для вас двухэтапный вход обязателен. Включите его, чтобы продолжить.", "Two-step sign-in is required for you. Turn it on to continue."),
+    "Ikki bosqichli kirishni yoqish": ("Включение двухэтапного входа", "Turn on two-step sign-in"),
+    "Telefoningizga autentifikator ilovasini o'rnating: Google Authenticator, Microsoft Authenticator, Aegis yoki 2FAS.": (
+        "Установите на телефон приложение-аутентификатор: Google Authenticator, Microsoft Authenticator, Aegis или 2FAS.",
+        "Install an authenticator app on your phone: Google Authenticator, Microsoft Authenticator, Aegis or 2FAS."),
+    "Ilovada \"+\" ni bosib, quyidagi QR kodni skanerlang.": (
+        "В приложении нажмите «+» и отсканируйте QR-код ниже.", "In the app tap \"+\" and scan the QR code below."),
+    "QR kodni skanerlab bo'lmasa, kalitni qo'lda kiriting:": ("Если QR-код не сканируется, введите ключ вручную:", "If you can't scan the QR code, enter the key manually:"),
+    "Turi: vaqtga asoslangan (TOTP), 6 raqam, 30 soniya.": ("Тип: по времени (TOTP), 6 цифр, 30 секунд.", "Type: time-based (TOTP), 6 digits, 30 seconds."),
+    "Ilova ko'rsatgan 6 xonali kodni kiriting:": ("Введите 6-значный код из приложения:", "Enter the 6-digit code shown in the app:"),
+    "Tasdiqlash va yoqish": ("Подтвердить и включить", "Confirm and turn on"),
+    "Kod noto'g'ri. Telefondagi soat to'g'riligini tekshiring": (
+        "Неверный код. Проверьте, что время на телефоне точное", "Wrong code. Check that the time on your phone is correct"),
+    "Sozlash vaqti tugadi. Qaytadan boshlang": ("Время настройки истекло. Начните заново", "Setup timed out. Please start again"),
+    "Zaxira kodlar": ("Резервные коды", "Backup codes"),
+    "Ikki bosqichli kirish yoqildi.": ("Двухэтапный вход включён.", "Two-step sign-in is on."),
+    "Yangi zaxira kodlar yaratildi. Eski kodlar endi ishlamaydi.": (
+        "Созданы новые резервные коды. Старые больше не действуют.", "New backup codes were created. The old ones no longer work."),
+    "Bu kodlarni hozir saqlab qo'ying": ("Сохраните эти коды сейчас", "Save these codes now"),
+    "Telefon yo'qolsa yoki ishlamasa, kod o'rniga shulardan birini kiritasiz. Har bir kod bir marta ishlaydi. Kodlar boshqa ko'rsatilmaydi.": (
+        "Если телефон потерян или не работает, введите один из этих кодов вместо кода из приложения. Каждый код действует один раз. Больше они показаны не будут.",
+        "If your phone is lost or not working, enter one of these instead of the app code. Each code works once. They won't be shown again."),
+    "Nusxa olish": ("Копировать", "Copy"),
+    "Nusxa olindi": ("Скопировано", "Copied"),
+    "Saqladim, davom etish": ("Сохранил, продолжить", "Saved, continue"),
+    "{0} uchun telefondagi ilovada ko'rsatilgan 6 xonali kodni kiriting": (
+        "Введите 6-значный код из приложения на телефоне для {0}", "Enter the 6-digit code from the app on your phone for {0}"),
+    "Tasdiqlash kodi": ("Код подтверждения", "Verification code"),
+    "Telefon yo'qmi? Saqlab qo'ygan zaxira kodlaringizdan birini kiriting (masalan, abcde-fghjk).": (
+        "Нет телефона? Введите один из сохранённых резервных кодов (например, abcde-fghjk).",
+        "No phone? Enter one of the backup codes you saved (for example abcde-fghjk)."),
+    "Tasdiqlash": ("Подтвердить", "Verify"),
+    "Boshqa hisob bilan kirish": ("Войти под другой учётной записью", "Sign in with another account"),
+    "Kod noto'g'ri yoki eskirgan": ("Код неверен или устарел", "The code is wrong or expired"),
+    "Vaqt tugadi. Qaytadan kiring": ("Время истекло. Войдите заново", "Time is up. Please sign in again"),
+    "Ikki bosqichli kirish o'chirildi": ("Двухэтапный вход отключён", "Two-step sign-in was turned off"),
+    "Ikki bosqichli kirish siz uchun majburiy — uni o'chirib bo'lmaydi": (
+        "Для вас двухэтапный вход обязателен — его нельзя отключить", "Two-step sign-in is required for you and can't be turned off"),
+    "Ikki bosqichli kirish yoqilgan": ("Двухэтапный вход включён", "Two-step sign-in is on"),
+    "Ikki bosqichli kirishni bekor qilish": ("Сбросить двухэтапный вход", "Reset two-step sign-in"),
+    "Ikki bosqichli kirish bekor qilindi": ("Двухэтапный вход сброшен", "Two-step sign-in was reset"),
+    "\"{0}\" uchun ikki bosqichli kirish bekor qilinsinmi? U keyingi kirishda faqat parol bilan kiradi va kerak bo'lsa qaytadan sozlaydi.": (
+        "Сбросить двухэтапный вход для «{0}»? В следующий раз он войдёт только по паролю и при необходимости настроит его заново.",
+        "Reset two-step sign-in for \"{0}\"? Next time they sign in with just the password and can set it up again."),
+    "O'zingiznikini profil sahifasida o'zgartiring": ("Свой меняйте на странице профиля", "Change your own on the profile page"),
+    "Ilova kodi": ("Код приложения", "App code"),
+    "Zaxira kod": ("Резервный код", "Backup code"),
+    "Noto'g'ri kod": ("Неверный код", "Wrong code"),
+    "Yangi zaxira kodlar yaratildi": ("Созданы новые резервные коды", "New backup codes created"),
 }
 
 # Tez qidirish uchun: til -> {uz: tarjima}

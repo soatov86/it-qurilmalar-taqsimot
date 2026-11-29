@@ -74,6 +74,9 @@ jobs:
       - name: Audit log & backup / restore tests
         run: python test_audit_zaxira.py
 
+      - name: Security tests (CSRF, password policy, two-step sign-in)
+        run: python test_xavfsizlik.py
+
       - name: Server log
         if: always()
         run: cat server.log
@@ -139,6 +142,7 @@ jobs:
           python test_ldap.py
           python test_dbcompat.py
           python test_audit_zaxira.py
+          python test_xavfsizlik.py
 
       - name: Copy SQLite -> ${{ matrix.db }} (copy_db.py)
         run: |

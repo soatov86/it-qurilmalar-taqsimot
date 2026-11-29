@@ -1,0 +1,28 @@
+{% extends "base.html" %}
+{% block title %}{{ _("Zaxira kodlar") }} - {{ _("IT Qurilmalar Taqsimot Tizimi") }}{% endblock %}
+{% block content %}
+<div class="page-header">
+    <h1 class="page-title">{{ _("Zaxira kodlar") }}</h1>
+</div>
+
+<div class="alert alert-success">{{ _("Ikki bosqichli kirish yoqildi.") if yangi else _("Yangi zaxira kodlar yaratildi. Eski kodlar endi ishlamaydi.") }}</div>
+
+<div class="card settings-form">
+    <div class="card-head"><h2>{{ _("Bu kodlarni hozir saqlab qo'ying") }}</h2>
+        <small>{{ _("Telefon yo'qolsa yoki ishlamasa, kod o'rniga shulardan birini kiritasiz. Har bir kod bir marta ishlaydi. Kodlar boshqa ko'rsatilmaydi.") }}</small></div>
+    <ul class="recovery-codes" id="recovery-codes">
+        {% for k in kodlar %}<li><code>{{ k }}</code></li>{% endfor %}
+    </ul>
+    <div class="form-actions">
+        <button type="button" class="btn btn-secondary" onclick="copyCodes(this)">{{ icon('clipboard') }}{{ _("Nusxa olish") }}</button>
+        <button type="button" class="btn btn-secondary" onclick="window.print()">{{ icon('printer') }}{{ _("Chop etish") }}</button>
+        <a href="/" class="btn btn-primary">{{ _("Saqladim, davom etish") }}</a>
+    </div>
+</div>
+<script>
+function copyCodes(btn) {
+    var text = Array.from(document.querySelectorAll('#recovery-codes code')).map(function (c) { return c.textContent; }).join('\n');
+    navigator.clipboard.writeText(text).then(function () { btn.lastChild.textContent = t("Nusxa olindi"); });
+}
+</script>
+{% endblock %}

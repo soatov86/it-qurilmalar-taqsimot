@@ -14,7 +14,7 @@ import logging
 import os
 import re
 
-from . import audit, backup, crud, excel_io, models, schemas
+from . import audit, backup, crud, excel_io, models, schemas, security
 from . import auth as auth_mod
 from .auth import (
     clear_session,
@@ -92,6 +92,19 @@ def migrate_db():
             # Kirish manbasi (local / ldap)
             if "auth_source" not in cols:
                 conn.execute(text("ALTER TABLE users ADD COLUMN auth_source VARCHAR(10) DEFAULT 'local' NOT NULL"))
+            # Xavfsizlik: parol muddati, majburiy almashtirish, sessiya versiyasi, ikki bosqichli kirish
+            if "parol_ozgargan" not in cols:
+                conn.execute(text("ALTER TABLE users ADD COLUMN parol_ozgargan DATETIME"))
+            if "parol_almashtirish" not in cols:
+                conn.execute(text("ALTER TABLE users ADD COLUMN parol_almashtirish BOOLEAN DEFAULT 0"))
+            if "sessiya_versiya" not in cols:
+                conn.execute(text("ALTER TABLE users ADD COLUMN sessiya_versiya INTEGER DEFAULT 0 NOT NULL"))
+            if "totp_secret" not in cols:
+                conn.execute(text("ALTER TABLE users ADD COLUMN totp_secret VARCHAR(64)"))
+            if "totp_oxirgi" not in cols:
+                conn.execute(text("ALTER TABLE users ADD COLUMN totp_oxirgi INTEGER"))
+            if "zaxira_kodlar" not in cols:
+                conn.execute(text("ALTER TABLE users ADD COLUMN zaxira_kodlar TEXT"))
     if "qurilmalar" in insp.get_table_names():
         qcols = [c["name"] for c in insp.get_columns("qurilmalar")]
         if "status" not in qcols:
@@ -199,6 +212,16 @@ def migrate_db():
 migrate_db()
 
 
+def _start_password_clock():
+    """Parol muddati yangi funksiya qo'shilgan paytdan hisoblanadi (eski foydalanuvchilar darhol bloklanmasin)."""
+    with engine.begin() as conn:
+        conn.execute(update(models.User).where(models.User.parol_ozgargan.is_(None))
+                     .values(parol_ozgargan=datetime.now().replace(microsecond=0)))
+
+
+_start_password_clock()
+
+
 def init_admin():
     """Birinchi ishga tushirishda admin yaratadi.
 
@@ -237,7 +260,25 @@ async def lifespan(app: FastAPI):
     backup.stop_scheduler()
 
 
-app = FastAPI(title="IT Qurilmalar Taqsimot Tizimi", lifespan=lifespan)
+async def csrf_guard(request: Request):
+    """Barcha POST so'rovlar uchun CSRF tekshiruvi (Origin/Referer + sessiya tokeni)."""
+    if await security.csrf_failure(request):
+        raise HTTPException(status_code=403, detail="CSRF")
+
+
+app = FastAPI(title="IT Qurilmalar Taqsimot Tizimi", lifespan=lifespan, dependencies=[Depends(csrf_guard)])
+
+
+class AccountActionRequired(Exception):
+    """Foydalanuvchi avval parolini almashtirishi yoki ikki bosqichli kirishni yoqishi kerak."""
+
+    def __init__(self, reason: str):
+        self.reason = reason
+
+
+@app.exception_handler(AccountActionRequired)
+async def account_action_handler(request: Request, exc: AccountActionRequired):
+    return RedirectResponse(f"/profil?majburiy={exc.reason}", status_code=302)
 app.mount("/static", StaticFiles(directory=os.path.join(os.path.dirname(__file__), "..", "static")), name="static")
 templates = Jinja2Templates(directory=os.path.join(os.path.dirname(__file__), "..", "templates"))
 
@@ -327,6 +368,11 @@ async def http_exception_handler(request: Request, exc: HTTPException):
             target = request.url.path + (("?" + request.url.query) if request.url.query else "")
             return RedirectResponse("/login?next=" + quote(target, safe=""), status_code=302)
         return RedirectResponse("/login", status_code=302)
+    if exc.status_code == 403 and exc.detail == "CSRF":
+        return templates.TemplateResponse(request, "access_denied.html", context(
+            request, denied_title="Xavfsizlik tekshiruvidan o'tmadi",
+            denied_lines=["So'rov boshqa saytdan yuborilgan yoki sahifa eskirgan (masalan, qayta kirganingizdan keyin).",
+                          "Sahifani yangilab, amalni qaytadan bajaring."]), status_code=403)
     if exc.status_code == 403:
         return templates.TemplateResponse(request, "access_denied.html", context(request), status_code=403)
     return JSONResponse(status_code=exc.status_code, content={"detail": exc.detail})
@@ -338,14 +384,27 @@ def current_user(request: Request, db: Session):
     Admin foydalanuvchini o'chirsa (is_active=False), uning ochiq sessiyasi ham
     keyingi so'rovdayoq ishlamay qoladi.
     """
-    user_id = get_current_user_id(request)
-    if user_id is None:
+    sess = auth_mod.get_session(request)
+    if sess is None:
         return None
-    user = crud.get_user_by_id(db, user_id)
+    user = crud.get_user_by_id(db, sess[0])
     if user is None or user.is_active is False:
+        return None
+    # Parol almashtirilgan yoki admin sessiyalarni bekor qilgan bo'lsa — eski cookie yaroqsiz
+    if (user.sessiya_versiya or 0) != sess[1]:
         return None
     audit.set_actor(db, user, _client_ip(request))
     return user
+
+
+def account_gate(db: Session, user: models.User) -> None:
+    """Parolni almashtirish (muddati o'tgan / admin talab qilgan) yoki majburiy ikki bosqichli kirish
+    sozlanmagan bo'lsa — boshqa sahifalar o'rniga profil sahifasiga yo'naltiriladi."""
+    cfg = crud.get_sozlamalar(db)
+    if security.must_change_password(user, cfg):
+        raise AccountActionRequired("parol")
+    if security.two_factor_required(user, cfg) and not user.totp_secret:
+        raise AccountActionRequired("2fa")
 
 
 def _client_ip(request: Request) -> str | None:
@@ -357,6 +416,7 @@ def require_perm(request: Request, db: Session, page: str, action: str) -> model
     user = current_user(request, db)
     if user is None:
         raise HTTPException(status_code=401, detail="Avval tizimga kiring")
+    account_gate(db, user)
     if not crud.user_has_perm(db, user, page, action):
         raise HTTPException(status_code=403, detail="Ruxsat yo'q")
     return user
@@ -375,6 +435,7 @@ def require_admin(request: Request, db: Session) -> models.User:
     user = current_user(request, db)
     if user is None:
         raise HTTPException(status_code=401, detail="Avval tizimga kiring")
+    account_gate(db, user)
     if user.role != "admin":
         raise HTTPException(status_code=403, detail="Faqat admin kirishi mumkin")
     return user
@@ -408,6 +469,7 @@ def context(request: Request, **kwargs):
         "logo_url": logo_url,
         "today": date.today().isoformat(),
         "now": datetime.now().strftime("%Y-%m-%dT%H:%M:%S"),
+        "csrf_token": security.csrf_token(request.cookies.get(auth_mod.SESSION_NAME)),
     }
     ctx.update(kwargs)
     return ctx
@@ -446,6 +508,7 @@ def home(request: Request, db: Session = Depends(get_db)):
     user = current_user(request, db)
     if user is None:
         return redirect("/login", status_code=302)
+    account_gate(db, user)
     return redirect(first_allowed_page(db, user), status_code=302)
 
 
@@ -570,12 +633,80 @@ def login_submit(
         with audit.suppressed(db):  # format yangilanishi — parol o'zgarmadi, jurnalga yozilmaydi
             user.password_hash = hash_password(password)
             db.commit()
+    audit.set_actor(db, user, ip)
+    cfg = crud.get_sozlamalar(db)
+    # Parol joriy talablarga mos kelmasa (sozlamada yoqilgan bo'lsa) — kirgandan so'ng almashtirish shart
+    if (user.auth_source != "ldap" and cfg.get("parol_kuchsiz_almashtir") == "1" and not user.parol_almashtirish
+            and security.check_password(password, cfg, user.login)):
+        user.parol_almashtirish = True
+        db.commit()
+    if user.totp_secret:
+        # Ikkinchi bosqich: ilovadagi kod (sessiya hali ochilmaydi)
+        resp = RedirectResponse("/login/2fa", status_code=302)
+        auth_mod.set_pending(resp, request, user.id, user.sessiya_versiya or 0, nxt)
+        return resp
+    return _finish_login(request, db, user, ip, nxt)
+
+
+def _finish_login(request: Request, db: Session, user: models.User, ip: str, nxt: str | None, usul: str | None = None):
     reset_failed_logins(ip)
     audit.set_actor(db, user, ip)
-    audit.log_commit(db, "kirish", "foydalanuvchi", user.id, user.login)
+    audit.log_commit(db, "kirish", "foydalanuvchi", user.id, user.login, {"tasdiq": [None, usul]} if usul else None)
     request.response = RedirectResponse(nxt or first_allowed_page(db, user), status_code=302)
-    create_session(request, user.id)
+    create_session(request, user.id, user.sessiya_versiya or 0)
+    auth_mod.clear_pending(request.response)
     return request.response
+
+
+def _pending_user(request: Request, db: Session):
+    p = auth_mod.get_pending(request)
+    if not p:
+        return None, None
+    user = crud.get_user_by_id(db, p.get("user_id"))
+    if user is None or user.is_active is False or not user.totp_secret or (user.sessiya_versiya or 0) != p.get("v"):
+        return None, None
+    return user, p
+
+
+@app.get("/login/2fa", response_class=HTMLResponse)
+def login_2fa_page(request: Request, db: Session = Depends(get_db)):
+    user, _p = _pending_user(request, db)
+    if user is None:
+        return redirect("/login?error=" + "Vaqt tugadi. Qaytadan kiring", status_code=302)
+    return templates.TemplateResponse(request, "login_2fa.html", context(request, pending_login=user.login))
+
+
+@app.post("/login/2fa")
+def login_2fa_submit(request: Request, kod: str = Form(""), db: Session = Depends(get_db)):
+    ip = request.client.host if request.client else "unknown"
+    user, p = _pending_user(request, db)
+    if user is None:
+        return redirect("/login?error=" + "Vaqt tugadi. Qaytadan kiring", status_code=302)
+    if login_rate_limited(ip):
+        return templates.TemplateResponse(request, "login_2fa.html", context(
+            request, pending_login=user.login,
+            error="Urinishlar juda ko'p. Iltimos, 15 daqiqadan so'ng qayta urinib ko'ring."), status_code=429)
+    kod = (kod or "").strip()
+    usul = None
+    with audit.suppressed(db):  # kod hisoblagichi / ishlatilgan zaxira kod — alohida yozuv emas
+        step = security.verify_totp(user.totp_secret, kod, user.totp_oxirgi)
+        if step is not None:
+            user.totp_oxirgi = step
+            usul = "ilova"
+        elif any(ch.isalpha() for ch in kod):
+            left = security.use_recovery_code(user.zaxira_kodlar, kod)
+            if left is not None:
+                user.zaxira_kodlar = left
+                usul = "zaxira_kod"
+        if usul:
+            db.commit()
+    if usul is None:
+        record_failed_login(ip)
+        audit.log_commit(db, "kirish_xato", "foydalanuvchi", user.id, user.login, {"tasdiq": [None, "xato"]},
+                         actor=(user.id, user.login, ip))
+        return templates.TemplateResponse(request, "login_2fa.html", context(
+            request, pending_login=user.login, error="Kod noto'g'ri yoki eskirgan"), status_code=401)
+    return _finish_login(request, db, user, ip, _safe_next(p.get("next")), usul)
 
 
 @app.post("/logout")
@@ -585,7 +716,168 @@ def logout(request: Request, db: Session = Depends(get_db)):
         audit.log_commit(db, "chiqish", "foydalanuvchi", user.id, user.login)
     request.response = RedirectResponse("/login", status_code=302)
     clear_session(request)
+    auth_mod.clear_pending(request.response)
     return request.response
+
+
+# ---------- Profil: parol, ikki bosqichli kirish, sessiyalar ----------
+def _profil_redirect(request: Request, msg: str, error: bool = False, anchor: str = "", args=()):
+    from urllib.parse import quote
+    text_ = make_translator(get_lang(request))(msg, *args)
+    return redirect(f"/profil?msg={quote(text_, safe='')}{'&kind=error' if error else ''}{anchor}")
+
+
+def _require_user(request: Request, db: Session) -> models.User:
+    user = current_user(request, db)
+    if user is None:
+        raise HTTPException(status_code=401, detail="Avval tizimga kiring")
+    return user
+
+
+def _renew_session(request: Request, user: models.User, target: str):
+    """Sessiya versiyasi oshirilgandan keyin joriy brauzer uchun yangi cookie."""
+    request.response = RedirectResponse(target, status_code=302)
+    create_session(request, user.id, user.sessiya_versiya or 0)
+    return request.response
+
+
+@app.get("/profil", response_class=HTMLResponse)
+def profil_page(request: Request, majburiy: str = None, db: Session = Depends(get_db)):
+    user = _require_user(request, db)
+    cfg = crud.get_sozlamalar(db)
+    # Majburiy talab bajarilgan bo'lsa — eslatma ko'rsatilmaydi
+    if majburiy == "parol" and not security.must_change_password(user, cfg):
+        majburiy = None
+    if majburiy == "2fa" and (user.totp_secret or not security.two_factor_required(user, cfg)):
+        majburiy = None
+    _ = make_translator(get_lang(request))
+    return templates.TemplateResponse(request, "profil.html", context(
+        request, majburiy=majburiy, msg=request.query_params.get("msg"),
+        parol_talab=security.policy_hint(cfg, _), parol_min=security.policy(cfg)["min"],
+        parol_muddati=security.policy(cfg)["muddat"],
+        parol_eskirgan=security.password_expired(user, cfg),
+        ikki_bosqich_majburiy=security.two_factor_required(user, cfg),
+        zaxira_kodlar_soni=security.recovery_count(user.zaxira_kodlar)))
+
+
+@app.post("/profil/parol")
+def profil_parol(request: Request, joriy: str = Form(""), yangi: str = Form(""), tasdiq: str = Form(""),
+                 db: Session = Depends(get_db)):
+    user = _require_user(request, db)
+    if user.auth_source == "ldap":
+        return _profil_redirect(request, "Active Directory foydalanuvchisining paroli domenda o'zgartiriladi", True, "#parol")
+    if not verify_password(joriy, user.password_hash):
+        return _profil_redirect(request, "Joriy parol noto'g'ri", True, "#parol")
+    if yangi != tasdiq:
+        return _profil_redirect(request, "Yangi parol va tasdiq bir xil emas", True, "#parol")
+    if yangi == joriy:
+        return _profil_redirect(request, "Yangi parol eskisidan farq qilishi kerak", True, "#parol")
+    errors = security.check_password(yangi, crud.get_sozlamalar(db), user.login)
+    if errors:
+        return _profil_redirect(request, errors[0][0], True, "#parol", errors[0][1])
+    crud.reset_password(db, user, yangi, must_change=False)
+    _ = make_translator(get_lang(request))
+    from urllib.parse import quote
+    return _renew_session(request, user, "/profil?msg=" + quote(_("Parol almashtirildi. Boshqa qurilmalardagi sessiyalar yopildi."), safe=""))
+
+
+@app.post("/profil/sessiyalar")
+def profil_sessiyalar(request: Request, db: Session = Depends(get_db)):
+    user = _require_user(request, db)
+    user.sessiya_versiya = (user.sessiya_versiya or 0) + 1
+    db.commit()
+    _ = make_translator(get_lang(request))
+    from urllib.parse import quote
+    return _renew_session(request, user, "/profil?msg=" + quote(_("Boshqa qurilmalardagi sessiyalar yopildi"), safe=""))
+
+
+def _issuer(db: Session) -> str:
+    org = (crud.get_sozlamalar(db).get("org_nomi") or "").strip()
+    return f"IT Qurilmalar ({org})" if org else "IT Qurilmalar"
+
+
+def _render_2fa_setup(request: Request, db: Session, user: models.User, secret: str, error: str | None = None):
+    import segno
+    token = auth_mod.setup_serializer().dumps({"uid": user.id, "s": secret})
+    uri = security.otpauth_uri(secret, user.login, _issuer(db))
+    svg = segno.make(uri, error="m").svg_inline(border=2, scale=4, omitsize=True, svgclass="qr", lineclass=None)
+    return templates.TemplateResponse(request, "profil_2fa.html", context(
+        request, qr_svg=Markup(svg), secret_text=security.format_secret(secret), token=token, error=error),
+        status_code=400 if error else 200)
+
+
+@app.get("/profil/2fa", response_class=HTMLResponse)
+def profil_2fa_page(request: Request, db: Session = Depends(get_db)):
+    user = _require_user(request, db)
+    if user.totp_secret:
+        return redirect("/profil#ikki-bosqich")
+    return _render_2fa_setup(request, db, user, security.new_secret())
+
+
+def _show_codes(request: Request, codes: list, yangi: bool):
+    return templates.TemplateResponse(request, "profil_kodlar.html", context(request, kodlar=codes, yangi=yangi))
+
+
+@app.post("/profil/2fa")
+def profil_2fa_enable(request: Request, token: str = Form(""), kod: str = Form(""), db: Session = Depends(get_db)):
+    user = _require_user(request, db)
+    if user.totp_secret:
+        return redirect("/profil#ikki-bosqich")
+    try:
+        data = auth_mod.setup_serializer().loads(token, max_age=15 * 60)
+        if data.get("uid") != user.id:
+            raise ValueError
+        secret = data["s"]
+    except Exception:  # noqa: BLE001
+        return _profil_redirect(request, "Sozlash vaqti tugadi. Qaytadan boshlang", True, "#ikki-bosqich")
+    step = security.verify_totp(secret, kod)
+    if step is None:
+        return _render_2fa_setup(request, db, user, secret, "Kod noto'g'ri. Telefondagi soat to'g'riligini tekshiring")
+    codes, hashes = security.new_recovery_codes()
+    user.totp_secret, user.totp_oxirgi, user.zaxira_kodlar = secret, step, hashes
+    db.commit()
+    return _show_codes(request, codes, True)
+
+
+def _check_second_factor(user: models.User, kod: str) -> bool:
+    """Ilova kodi yoki zaxira kod (zaxira kod ishlatilsa — o'chiriladi). Chaqiruvchi commit qiladi."""
+    step = security.verify_totp(user.totp_secret, kod, user.totp_oxirgi)
+    if step is not None:
+        user.totp_oxirgi = step
+        return True
+    left = security.use_recovery_code(user.zaxira_kodlar, kod)
+    if left is not None:
+        user.zaxira_kodlar = left
+        return True
+    return False
+
+
+@app.post("/profil/2fa/ochirish")
+def profil_2fa_disable(request: Request, kod: str = Form(""), db: Session = Depends(get_db)):
+    user = _require_user(request, db)
+    if not user.totp_secret:
+        return redirect("/profil#ikki-bosqich")
+    if security.two_factor_required(user, crud.get_sozlamalar(db)):
+        return _profil_redirect(request, "Ikki bosqichli kirish siz uchun majburiy — uni o'chirib bo'lmaydi", True, "#ikki-bosqich")
+    if not _check_second_factor(user, kod):
+        db.rollback()
+        return _profil_redirect(request, "Kod noto'g'ri yoki eskirgan", True, "#ikki-bosqich")
+    user.totp_secret = user.totp_oxirgi = user.zaxira_kodlar = None
+    db.commit()
+    return _profil_redirect(request, "Ikki bosqichli kirish o'chirildi", anchor="#ikki-bosqich")
+
+
+@app.post("/profil/2fa/kodlar")
+def profil_2fa_codes(request: Request, kod: str = Form(""), db: Session = Depends(get_db)):
+    user = _require_user(request, db)
+    if not user.totp_secret:
+        return redirect("/profil#ikki-bosqich")
+    if not _check_second_factor(user, kod):
+        db.rollback()
+        return _profil_redirect(request, "Kod noto'g'ri yoki eskirgan", True, "#ikki-bosqich")
+    codes, user.zaxira_kodlar = security.new_recovery_codes()
+    db.commit()
+    return _show_codes(request, codes, False)
 
 
 # ---------- Dashboard ----------
@@ -1360,6 +1652,7 @@ def qurilma_karta(request: Request, qurilma_id: int, db: Session = Depends(get_d
     user = current_user(request, db)
     if user is None:
         raise HTTPException(status_code=401, detail="Avval tizimga kiring")
+    account_gate(db, user)
     if not any(crud.user_has_perm(db, user, p, "view") for p in ("qurilmalar", "taqsimot", "tarix")):
         raise HTTPException(status_code=403, detail="Ruxsat yo'q")
     q = crud.get_qurilma(db, qurilma_id)
@@ -1476,6 +1769,32 @@ async def admin_ldap_save(request: Request, db: Session = Depends(get_db)):
         return redirect("/admin/sozlamalar?msg=" + quote(_("Foydalanuvchi filtrida {login} bo'lishi kerak"), safe="") + "&kind=error#ldap")
     crud.set_sozlamalar(db, values)
     return redirect("/admin/sozlamalar?msg=Sozlamalar saqlandi#ldap")
+
+
+# ---------- Xavfsizlik sozlamalari ----------
+@app.post("/admin/sozlamalar/xavfsizlik")
+async def admin_xavfsizlik_save(request: Request, db: Session = Depends(get_db)):
+    require_admin(request, db)
+    form = await request.form()
+
+    def num(key, lo, hi, default):
+        try:
+            return str(max(lo, min(hi, int(str(form.get(key) or default)))))
+        except ValueError:
+            return str(default)
+
+    mode = str(form.get("ikki_bosqich") or "")
+    values = {
+        "parol_min_uzunlik": num("parol_min_uzunlik", 4, 64, 8),
+        "parol_harf_raqam": "1" if form.get("parol_harf_raqam") else "",
+        "parol_katta_kichik": "1" if form.get("parol_katta_kichik") else "",
+        "parol_belgi": "1" if form.get("parol_belgi") else "",
+        "parol_muddat_kun": num("parol_muddat_kun", 0, 3650, 0),
+        "parol_kuchsiz_almashtir": "1" if form.get("parol_kuchsiz_almashtir") else "",
+        "ikki_bosqich": mode if mode in ("admin", "hamma") else "",
+    }
+    crud.set_sozlamalar(db, values)
+    return redirect("/admin/sozlamalar?msg=Sozlamalar saqlandi#xavfsizlik")
 
 
 # ---------- Logotip ----------
@@ -1927,6 +2246,8 @@ def admin_page(request: Request, db: Session = Depends(get_db)):
             user_info=user_info,
             current_admin_id=admin.id,
             msg=request.query_params.get("msg"),
+            parol_talab=security.policy_hint(crud.get_sozlamalar(db), make_translator(get_lang(request))),
+            parol_min=security.policy(crud.get_sozlamalar(db))["min"],
         ),
     )
 
@@ -1942,12 +2263,15 @@ def admin_user_create(
     izoh: str = Form(""),
     role: str = Form("user"),
     auth_source: str = Form("local"),
+    parol_almashtirish: str = Form(""),
     db: Session = Depends(get_db),
 ):
     admin = require_admin(request, db)
     auth_source = "ldap" if auth_source == "ldap" else "local"
-    if auth_source == "local" and len(password) < 4:
-        return redirect("/admin?msg=Parol kamida 4 belgidan iborat bo'lishi kerak&kind=error")
+    if auth_source == "local":
+        errors = security.check_password(password, crud.get_sozlamalar(db), login.strip())
+        if errors:
+            return _admin_error(request, errors[0][0], *errors[0][1])
     try:
         data = schemas.UserCreate(
             login=login.strip(), password=password if auth_source == "local" else "ldap-user",
@@ -1956,10 +2280,18 @@ def admin_user_create(
             telefon=telefon.strip() or None,
             izoh=izoh.strip() or None,
         )
-        crud.create_user(db, data, admin.id, auth_source=auth_source)
+        user = crud.create_user(db, data, admin.id, auth_source=auth_source)
+        if auth_source == "local" and parol_almashtirish:
+            user.parol_almashtirish = True
+            db.commit()
     except Exception as e:
         return error_redirect("/admin", e)
     return redirect("/admin?msg=Foydalanuvchi qo'shildi")
+
+
+def _admin_error(request: Request, msg: str, *args):
+    from urllib.parse import quote
+    return redirect("/admin?msg=" + quote(make_translator(get_lang(request))(msg, *args), safe="") + "&kind=error")
 
 
 @app.post("/admin/users/{user_id}/update")
@@ -2051,18 +2383,39 @@ def admin_user_toggle_active(request: Request, user_id: int, db: Session = Depen
 
 @app.post("/admin/users/{user_id}/reset_password")
 def admin_user_reset_password(
-    request: Request, user_id: int, password: str = Form(...), db: Session = Depends(get_db)
+    request: Request, user_id: int, password: str = Form(...), parol_almashtirish: str = Form(""),
+    db: Session = Depends(get_db)
 ):
-    require_admin(request, db)
+    admin = require_admin(request, db)
     user = crud.get_user_by_id(db, user_id)
     if not user:
         return redirect("/admin?msg=Foydalanuvchi topilmadi&kind=error")
     if user.auth_source == "ldap":
         return redirect("/admin?msg=Active Directory foydalanuvchisining paroli domenda o'zgartiriladi&kind=error")
-    if len(password) < 4:
-        return redirect("/admin?msg=Parol kamida 4 belgidan iborat bo'lishi kerak&kind=error")
-    crud.reset_password(db, user, password)
+    errors = security.check_password(password, crud.get_sozlamalar(db), user.login)
+    if errors:
+        return _admin_error(request, errors[0][0], *errors[0][1])
+    # Foydalanuvchining ochiq sessiyalari yopiladi; o'z parolini yangilagan admin tizimda qoladi
+    crud.reset_password(db, user, password, must_change=bool(parol_almashtirish) and user.id != admin.id)
+    if user.id == admin.id:
+        return _renew_session(request, user, "/admin?msg=Parol yangilandi")
     return redirect("/admin?msg=Parol yangilandi")
+
+
+@app.post("/admin/users/{user_id}/reset_2fa")
+def admin_user_reset_2fa(request: Request, user_id: int, db: Session = Depends(get_db)):
+    """Telefon yo'qolganda: ikki bosqichli kirishni bekor qilish (foydalanuvchi qaytadan sozlaydi)."""
+    admin = require_admin(request, db)
+    user = crud.get_user_by_id(db, user_id)
+    if not user:
+        return redirect("/admin?msg=Foydalanuvchi topilmadi&kind=error")
+    if user.id == admin.id:
+        return redirect("/admin?msg=O'zingiznikini profil sahifasida o'zgartiring&kind=error")
+    user.totp_secret = user.totp_oxirgi = user.zaxira_kodlar = None
+    user.sessiya_versiya = (user.sessiya_versiya or 0) + 1
+    user.updated_by = admin.id
+    db.commit()
+    return redirect("/admin?msg=Ikki bosqichli kirish bekor qilindi")
 
 
 @app.get("/admin/permissions", response_class=HTMLResponse)

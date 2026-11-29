@@ -4,7 +4,26 @@
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>{% block title %}{{ _("IT Qurilmalar Taqsimot Tizimi") }}{% endblock %}</title>
+    <meta name="csrf-token" content="{{ csrf_token }}">
     <script>
+        // CSRF: har bir POST formaga sessiya tokeni qo'shiladi (oddiy yuborish, form.submit() va
+        // keyin qo'shilgan formalar ham). Server tokensiz so'rovni rad etadi.
+        (function () {
+            var tok = document.querySelector('meta[name="csrf-token"]').content;
+            if (!tok) return;
+            function add(form) {
+                if (!form || (form.getAttribute('method') || form.method || '').toLowerCase() !== 'post') return;
+                var f = form.querySelector('input[name="_csrf"]');
+                if (!f) { f = document.createElement('input'); f.type = 'hidden'; f.name = '_csrf'; form.appendChild(f); }
+                f.value = tok;
+            }
+            document.addEventListener('submit', function (e) { add(e.target); }, true);
+            var submit = HTMLFormElement.prototype.submit;
+            HTMLFormElement.prototype.submit = function () { add(this); return submit.call(this); };
+            document.addEventListener('DOMContentLoaded', function () { document.querySelectorAll('form').forEach(add); });
+            window.csrfToken = tok;
+        })();
+
         // Saqlangan temani renderdan OLDIN qo'llash (miltillamasligi uchun).
         // Saqlanmagan bo'lsa — tizim (OS) sozlamasiga qaraladi.
         (function () {
@@ -26,7 +45,7 @@
     <link rel="preconnect" href="https://fonts.googleapis.com">
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
     <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap">
-    <link rel="stylesheet" href="/static/style.css?v=49">
+    <link rel="stylesheet" href="/static/style.css?v=52">
     <script src="/static/js/table-tools.js?v=13"></script>
     <script src="/static/js/autocomplete.js?v=1"></script>
 </head>
@@ -87,11 +106,13 @@
         </nav>
 
         <div class="sidebar-user">
-            <span class="avatar">{{ (user.full_name or user.login)[:1]|upper }}</span>
-            <span class="user-meta">
-                <strong>{{ user.full_name or user.login }}</strong>
-                <small>{{ user.login }} · {{ _("Admin") if user.role == 'admin' else _("Foydalanuvchi") }}</small>
-            </span>
+            <a href="/profil" class="sidebar-profile {{ 'active' if request.url.path.startswith('/profil') }}" title="{{ _('Profil va xavfsizlik') }}">
+                <span class="avatar">{{ (user.full_name or user.login)[:1]|upper }}</span>
+                <span class="user-meta">
+                    <strong>{{ user.full_name or user.login }}</strong>
+                    <small>{{ user.login }} · {{ _("Admin") if user.role == 'admin' else _("Foydalanuvchi") }}</small>
+                </span>
+            </a>
             <form method="post" action="/logout" class="logout-form">
                 <button type="submit" class="icon-btn" title="{{ _('Chiqish') }} ({{ user.login }})" aria-label="{{ _('Chiqish') }}">{{ icon('logout') }}</button>
             </form>

@@ -1,0 +1,27 @@
+{% extends "base.html" %}
+{% block title %}{{ _("Ikki bosqichli kirish") }} - {{ _("IT Qurilmalar Taqsimot Tizimi") }}{% endblock %}
+{% block content %}
+<div class="login-wrapper">
+    <div class="login-card">
+        <div class="login-icon">{{ icon('shield') }}</div>
+        <h1>{{ _("Ikki bosqichli kirish") }}</h1>
+        <p class="login-subtitle">{{ _("{0} uchun telefondagi ilovada ko'rsatilgan 6 xonali kodni kiriting", pending_login) }}</p>
+
+        {% if error %}
+        <div class="alert alert-error">{{ _(error) }}</div>
+        {% endif %}
+
+        <form method="post" action="/login/2fa" class="login-form">
+            <div class="form-group">
+                <label for="kod">{{ _("Tasdiqlash kodi") }}</label>
+                <input type="text" id="kod" name="kod" class="otp-input" inputmode="numeric" autocomplete="one-time-code"
+                       maxlength="16" placeholder="123456" required autofocus>
+                <small class="form-hint">{{ _("Telefon yo'qmi? Saqlab qo'ygan zaxira kodlaringizdan birini kiriting (masalan, abcde-fghjk).") }}</small>
+            </div>
+            <button type="submit" class="btn btn-primary btn-block btn-lg">{{ _("Tasdiqlash") }}</button>
+        </form>
+        <p class="login-foot"><a href="/login">{{ _("Boshqa hisob bilan kirish") }}</a></p>
+    </div>
+</div>
+{% endblock %}
+{% block footer %}{% endblock %}

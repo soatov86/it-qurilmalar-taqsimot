@@ -89,8 +89,12 @@ def delete_user(db: Session, user: models.User):
     db.commit()
 
 
-def reset_password(db: Session, user: models.User, new_password: str):
+def reset_password(db: Session, user: models.User, new_password: str, must_change: bool = False):
+    """Yangi parol: muddat qaytadan boshlanadi, ochiq sessiyalar bekor bo'ladi."""
     user.password_hash = hash_password(new_password)
+    user.parol_ozgargan = datetime.now().replace(microsecond=0)
+    user.parol_almashtirish = bool(must_change)
+    user.sessiya_versiya = (user.sessiya_versiya or 0) + 1
     db.commit()
 
 

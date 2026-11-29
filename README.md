@@ -41,6 +41,10 @@ with full history, permissions, Excel export and a UI in **Uzbek, Russian and En
   the list or from an uploaded file (also across SQLite / PostgreSQL / MySQL)
 - **Audit log** — who changed what and when, field by field (old → new value), plus sign-ins,
   imports, backups and restores; filterable, exportable to Excel, per-device history
+- **Security** — CSRF protection on every form, password policy (length, letters and digits,
+  case, special characters, expiry), forced change at next sign-in, **two-step sign-in** with
+  an authenticator app and one-time backup codes (optional or required for admins / everyone),
+  "sign out other devices"; changing a password closes the user's other sessions
 - **Active Directory / LDAP sign-in** — employees use their domain password; optional allowed
   group; first-time users are created without permissions; local accounts keep working
 - **Your organization** — logo (sidebar, sign-in page, acts), organization details, renaming or
@@ -274,6 +278,32 @@ Filter by any column or export to Excel. *Device card → Change log* shows the 
 Nobody, admins included, can edit the log through the app. Old entries can be removed automatically after N days
 (default: keep forever).
 
+### Security
+
+- **Profile** (click your name at the bottom of the sidebar): change your password, turn on two-step
+  sign-in, sign out other devices.
+- **Password policy** (*Admin → Settings → Security*):
+  - minimum length, default 8
+  - letters and digits, on by default
+  - upper and lower case, off by default
+  - special characters, off by default
+  - expiry in days
+  - The login itself and very common passwords are always rejected.
+  - The policy is checked when a password is set: in the profile, by an admin, or by Excel import.
+  - Optionally, users whose current password doesn't meet the policy must change it at sign-in.
+  - When an admin creates a user or resets a password, *Change password at next sign-in* is ticked by default.
+- **Two-step sign-in (TOTP)**:
+  - Works with Google Authenticator, Microsoft Authenticator, Aegis, 2FAS and other authenticator apps.
+  - Setting it up gives 10 one-time backup codes for a lost phone.
+  - It can be optional, required for admins, or required for everyone. Users who must have it set it up right after signing in.
+  - An admin can reset it for a user (*Admin panel → 🛡*).
+- **Sessions**: changing or resetting a password and resetting two-step sign-in close the user's other sessions.
+- **CSRF protection** on every POST request:
+  - Each form carries a token tied to the session.
+  - The request's `Origin` / `Referer` must be this site.
+  - Behind a reverse proxy that rewrites the `Host` header, list the public address in
+    `CSRF_TRUSTED_ORIGINS`, for example `https://it.example.local`.
+
 ### Active Directory / LDAP sign-in
 
 Employees can sign in with their Windows (domain) username and password.
@@ -353,6 +383,7 @@ python test_ldap_unit.py
 python test_ldap.py    # LDAP_URL=... bilan — haqiqiy LDAP server sinovi
 python test_dbcompat.py
 python test_audit_zaxira.py   # oxirida: bazani zaxiradan tiklaydi va sessiyalarni bekor qiladi
+python test_xavfsizlik.py
 # PostgreSQL / MySQL: serverni va testlarni DATABASE_URL=... bilan ishga tushiring; test_copy_db.py — ko'chirish testi
 ```
 
@@ -395,6 +426,10 @@ qaytarib olish va hisobdan chiqarishni yurituvchi veb-ilova.
   ro'yxatdan yoki yuklangan fayldan tiklash (SQLite / PostgreSQL / MySQL o'rtasida ham)
 - **Audit jurnali** — kim, qachon, nimani o'zgartirgani maydonma-maydon (eski → yangi qiymat), shuningdek
   kirishlar, import, zaxira va tiklash; filtr, Excel eksport, har bir qurilma tarixi
+- **Xavfsizlik** — barcha formalarda CSRF himoyasi, parol talablari (uzunlik, harf va raqam, katta-kichik
+  harf, maxsus belgi, amal qilish muddati), keyingi kirishda majburiy almashtirish, telefondagi ilova va
+  bir martalik zaxira kodlar bilan **ikki bosqichli kirish** (ixtiyoriy yoki adminlar / hamma uchun
+  majburiy), "boshqa qurilmalardan chiqish"; parol almashtirilsa, boshqa sessiyalar yopiladi
 - **Active Directory / LDAP orqali kirish** — xodimlar domen paroli bilan kiradi; ruxsat berilgan
   guruh (ixtiyoriy); birinchi kirganlar huquqsiz yaratiladi; mahalliy hisoblar ishlayveradi
 - **Tashkilotingizga moslash** — logotip (yon panel, kirish sahifasi, dalolatnoma), tashkilot
@@ -547,6 +582,32 @@ teskarisi ham.
 xodim, qurilma, berish/qaytarish, foydalanuvchi va huquqlar, sozlamalar, kirishlar, import, zaxira va
 tiklash. Jurnal filtrlanadi va Excelga eksport qilinadi. *Qurilma kartasi → O'zgarishlar jurnali* bitta
 qurilma tarixini ko'rsatadi.
+
+**Xavfsizlik.**
+- **Profil** (yon panel pastidagi ismingizni bosing): parolni almashtirish, ikki bosqichli kirishni yoqish,
+  boshqa qurilmalardagi sessiyalarni yopish.
+- **Parol talablari** (*Admin → Sozlamalar → Xavfsizlik*):
+  - eng kam uzunlik, standart 8
+  - harf va raqam, standart yoqilgan
+  - katta va kichik harf, standart o'chiq
+  - maxsus belgi, standart o'chiq
+  - amal qilish muddati (kun)
+  - Login va juda oddiy parollar har doim rad etiladi.
+  - Talab parol o'rnatilganda tekshiriladi: profilda, admin tomonidan yoki Excel importida.
+  - Xohlasangiz, joriy paroli talabga mos kelmaydigan foydalanuvchi kirganda uni almashtiradi.
+  - Admin foydalanuvchi yaratganda yoki parolni yangilaganda *Keyingi kirishda parolni almashtirsin* standart belgilangan.
+- **Ikki bosqichli kirish (TOTP):**
+  - Google Authenticator, Microsoft Authenticator, Aegis, 2FAS va boshqa ilovalar bilan ishlaydi.
+  - Yoqilganda telefon yo'qolgan holat uchun 10 ta bir martalik zaxira kod beriladi.
+  - Ixtiyoriy, adminlar uchun yoki hamma uchun majburiy qilish mumkin. Majbur bo'lgan foydalanuvchi kirgandan so'ng avval uni sozlaydi.
+  - Admin foydalanuvchining ikki bosqichli kirishini bekor qila oladi (*Admin panel → 🛡*).
+- **Sessiyalar:** parol almashtirilsa yoki yangilansa va ikki bosqichli kirish bekor qilinsa,
+  foydalanuvchining boshqa sessiyalari yopiladi.
+- **CSRF himoyasi** barcha POST so'rovlarida ishlaydi:
+  - Har bir formada sessiyaga bog'langan token bo'ladi.
+  - So'rovning `Origin` / `Referer` manzili shu saytning o'zi bo'lishi kerak.
+  - `Host` sarlavhasini o'zgartiradigan teskari proksi ortida tashqi manzilni `CSRF_TRUSTED_ORIGINS` ga
+    yozing, masalan `https://it.example.local`.
 
 **Active Directory / LDAP orqali kirish:** *Admin → Sozlamalar → Active Directory / LDAP* da
 server (`ldaps://dc1.example.local`), domen (`example.local`) va ixtiyoriy ruxsat berilgan guruh (DN)

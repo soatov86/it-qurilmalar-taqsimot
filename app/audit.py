@@ -89,6 +89,7 @@ FIELD_LABELS = {
     "topshiruvchi_fio": "F.I.Sh.",
     "tizim_manzili": "Tizim manzili (QR kodlar uchun)",
     "logo": "Logotip",
+    "zaxira_kodlar_yangi": "Yangi zaxira kodlar yaratildi",
     # AD / LDAP sozlamalari
     "ldap_yoqilgan": "AD/LDAP orqali kirishni yoqish",
     "ldap_rejim": "Server turi",
@@ -107,10 +108,24 @@ FIELD_LABELS = {
     "zaxira_soat": "Soat",
     "zaxira_saqlash": "Nechta avtomatik zaxira saqlansin",
     "audit_saqlash_kun": "Audit jurnali saqlanadigan muddat (kun)",
+    # Xavfsizlik
+    "parol_almashtirish": "Keyingi kirishda parolni almashtirish",
+    "ikki_bosqich_holat": "Ikki bosqichli kirish",
+    "tasdiq": "Ikkinchi bosqich",
+    "parol_min_uzunlik": "Parolning eng kam uzunligi",
+    "parol_harf_raqam": "Harf va raqam bo'lishi shart",
+    "parol_katta_kichik": "Katta va kichik harf bo'lishi shart",
+    "parol_belgi": "Maxsus belgi bo'lishi shart",
+    "parol_muddat_kun": "Parol amal qilish muddati (kun)",
+    "parol_kuchsiz_almashtir": "Talabga mos bo'lmagan parolni kirishda almashtirish",
+    "ikki_bosqich": "Ikki bosqichli kirish",
 }
 
 # "1" / "" ko'rinishidagi belgi (checkbox) sozlamalari — Ha / Yo'q
-_FLAG_SETTINGS = {"ldap_yoqilgan", "ldap_starttls", "ldap_sert_tekshir", "ldap_avto", "zaxira_avto"}
+_FLAG_SETTINGS = {"ldap_yoqilgan", "ldap_starttls", "ldap_sert_tekshir", "ldap_avto", "zaxira_avto",
+                  "parol_harf_raqam", "parol_katta_kichik", "parol_belgi", "parol_kuchsiz_almashtir"}
+# Foydalanuvchining jurnalga yozilmaydigan (maxfiy yoki texnik) ustunlari
+_USER_HIDDEN = {"password_hash", "totp_secret", "totp_oxirgi", "zaxira_kodlar", "sessiya_versiya", "parol_ozgargan"}
 
 _IGNORE = {"id", "created_at", "updated_at", "created_by", "updated_by"}
 _SECRET = "•••"
@@ -357,17 +372,27 @@ class _Collector:
             st = sa_inspect(o)
             oid = st.dict.get("id")
             login = st.dict.get("login")
-            keys = [k for k in _cols(st) if k != "password_hash"]
+            keys = [k for k in _cols(st) if k not in _USER_HIDDEN]
             if kind == "new":
                 e = self.entry(("foydalanuvchi", oid), "qoshish", "foydalanuvchi", oid, login)
-                e["changes"].update({k: (None, v) for k, v in _snapshot(st, keys).items()})
+                snap = _snapshot(st, keys)
+                if not snap.get("parol_almashtirish"):
+                    snap.pop("parol_almashtirish", None)
+                e["changes"].update({k: (None, v) for k, v in snap.items()})
             elif kind == "deleted":
                 e = self.entry(("foydalanuvchi", oid), "ochirish", "foydalanuvchi", oid, login)
                 e["changes"].update({k: (v, None) for k, v in _snapshot(st, keys).items()})
             else:
                 diff = _diff(st, keys)
+                if "parol_almashtirish" in diff and bool(diff["parol_almashtirish"][0]) == bool(diff["parol_almashtirish"][1]):
+                    diff.pop("parol_almashtirish")
                 if "password_hash" in _diff(st, ["password_hash"]):
                     diff["parol"] = (_SECRET, _SECRET)
+                t = _diff(st, ["totp_secret"]).get("totp_secret")
+                if t and bool(t[0]) != bool(t[1]):
+                    diff["ikki_bosqich_holat"] = (bool(t[0]), bool(t[1]))
+                elif "zaxira_kodlar" in _diff(st, ["zaxira_kodlar"]) and st.dict.get("totp_secret")                         and not self.s.info.get("audit_off"):
+                    diff["zaxira_kodlar_yangi"] = (None, True)
                 if diff:
                     e = self.entry(("foydalanuvchi", oid), "ozgartirish", "foydalanuvchi", oid, login)
                     e["changes"].update(diff)
@@ -491,6 +516,8 @@ def field_label(key: str, translate) -> str:
 def value_label(key: str, v, translate) -> str:
     if key in _FLAG_SETTINGS:
         return translate("Ha") if v == "1" else translate("Yo'q")
+    if key == "ikki_bosqich" and not v:
+        return translate("Ixtiyoriy")
     if v is None or v == "":
         return "—"
     if key == "ldap_rejim":
@@ -499,6 +526,12 @@ def value_label(key: str, v, translate) -> str:
         return f"{v:0>2}:00"
     if key == "audit_saqlash_kun" and str(v) == "0":
         return translate("cheksiz")
+    if key == "parol_muddat_kun" and str(v) == "0":
+        return translate("muddatsiz")
+    if key == "ikki_bosqich":
+        return translate({"admin": "Adminlar uchun majburiy", "hamma": "Hamma uchun majburiy"}.get(v, v))
+    if key == "tasdiq":
+        return translate({"ilova": "Ilova kodi", "zaxira_kod": "Zaxira kod", "xato": "Noto'g'ri kod"}.get(v, v))
     if isinstance(v, bool):
         return translate("Ha") if v else translate("Yo'q")
     if key == "status":

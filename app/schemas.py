@@ -75,7 +75,7 @@ class TaqsimotEdit(BaseModel):
 # ---------- User (admin panel) ----------
 class UserCreate(BaseModel):
     login: str = Field(..., min_length=3, max_length=50)
-    password: str = Field(..., min_length=4, max_length=50)
+    password: str = Field(..., min_length=4, max_length=128)
     full_name: str = Field("", max_length=150)
     tabel_raqami: Optional[str] = Field(None, max_length=20)
     telefon: Optional[str] = Field(None, max_length=30)
@@ -93,7 +93,7 @@ class UserUpdate(BaseModel):
 
 
 class PasswordReset(BaseModel):
-    password: str = Field(..., min_length=4, max_length=50)
+    password: str = Field(..., min_length=4, max_length=128)
 
 
 # ---------- Statistika ----------

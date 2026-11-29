@@ -21,6 +21,8 @@ certs
 docs
 deploy
 test_*.py
+testdb.py
+csrf_helper.py
 check_*.py
 seed_bulk.py
 add_*.py

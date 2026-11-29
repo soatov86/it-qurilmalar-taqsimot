@@ -4,10 +4,11 @@
 <div class="denied-wrap">
     <div class="card denied-card">
         <div class="denied-icon">{{ icon('ban') }}</div>
-        <h1 class="denied-title">{{ _("Ruxsat yo'q") }}</h1>
+        <h1 class="denied-title">{{ _(denied_title or "Ruxsat yo'q") }}</h1>
         <p class="denied-text">
-            {{ _("Sizda bu amalni bajarish huquqi yo'q.") }}<br>
-            {{ _("Kerakli huquqni administratordan so'rashingiz mumkin.") }}
+            {% for line in (denied_lines or ["Sizda bu amalni bajarish huquqi yo'q.", "Kerakli huquqni administratordan so'rashingiz mumkin."]) %}
+            {{ _(line) }}{% if not loop.last %}<br>{% endif %}
+            {% endfor %}
         </p>
         <div class="denied-actions">
             {# "/" foydalanuvchi ko'ra oladigan birinchi sahifaga yo'naltiradi #}

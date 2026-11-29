@@ -13,7 +13,7 @@ import re
 import zipfile
 from datetime import date, datetime, timedelta
 
-from . import crud, models
+from . import crud, models, security
 from .auth import hash_password
 from .i18n import _DICTS
 
@@ -320,6 +320,7 @@ _ROLE_ALIASES = {
 def import_users(db, data: bytes, admin_user):
     rows = read_rows(data, USER_FIELDS, USER_REQUIRED)
     existing = {u.login: u for u in db.query(models.User).all()}
+    cfg = crud.get_sozlamalar(db)
     errors, seen, plan = [], {}, []
     for row_no, r in rows:
         v = {k: cell_str(r.get(k)) for k in USER_FIELDS}
@@ -339,8 +340,9 @@ def import_users(db, data: bytes, admin_user):
             if role is None:
                 errors.append((row_no, "Rol noto'g'ri: '{0}' (admin yoki user)", (v["rol"],)))
         user = existing.get(login)
-        if v["parol"] and len(v["parol"]) < 4:
-            errors.append((row_no, "Parol kamida 4 belgidan iborat bo'lishi kerak", ()))
+        if v["parol"]:
+            for key, args in security.check_password(v["parol"], cfg, login)[:1]:
+                errors.append((row_no, key, args))
         if user is None and login and not v["parol"]:
             errors.append((row_no, "Yangi foydalanuvchi '{0}' uchun parol kerak", (login,)))
         if user is not None and user.id == admin_user.id and role == "user":
@@ -370,8 +372,10 @@ def import_users(db, data: bytes, admin_user):
             u.izoh = v["izoh"] or u.izoh
             if role:
                 u.role = role
-            if v["parol"]:
+            if v["parol"] and u.auth_source != "ldap":
                 u.password_hash = hash_password(v["parol"])
+                u.parol_ozgargan = datetime.now().replace(microsecond=0)
+                u.sessiya_versiya = (u.sessiya_versiya or 0) + 1
             u.updated_by = admin_user.id
             updated += 1
     db.commit()

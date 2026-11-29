@@ -103,6 +103,13 @@ class User(Base):
     created_at = Column(DateTime, default=datetime.utcnow)
     created_by = Column(Integer, ForeignKey("users.id"), nullable=True)
     updated_by = Column(Integer, ForeignKey("users.id"), nullable=True)
+    # ---- Xavfsizlik ----
+    parol_ozgargan = Column(DateTime, default=datetime.now, nullable=True)               # parol oxirgi marta o'rnatilgan vaqt (muddat uchun)
+    parol_almashtirish = Column(Boolean, default=False, nullable=True)  # keyingi kirishda parolni almashtirish shart
+    sessiya_versiya = Column(Integer, default=0, nullable=False)   # oshirilsa — barcha ochiq sessiyalar bekor bo'ladi
+    totp_secret = Column(String(64), nullable=True)                # ikki bosqichli kirish kaliti (bo'sh — o'chiq)
+    totp_oxirgi = Column(Integer, nullable=True)                   # oxirgi qabul qilingan kod qadami (qayta ishlatishdan himoya)
+    zaxira_kodlar = Column(Text, nullable=True)                    # bir martalik tiklash kodlari xeshlari (JSON)
 
     created_by_user = relationship("User", foreign_keys=[created_by], remote_side=[id])
     updated_by_user = relationship("User", foreign_keys=[updated_by], remote_side=[id])
@@ -251,12 +258,22 @@ SOZLAMA_DEFAULTS = {
     "zaxira_soat": "2",          # shu soatdan keyin (0-23); server o'chiq bo'lsa — yoqilgandan keyin
     "zaxira_saqlash": "14",      # nechta avtomatik zaxira saqlanadi (eskilari o'chiriladi)
     "audit_saqlash_kun": "0",    # audit jurnali necha kun saqlanadi (0 — cheksiz)
+    # ---- Xavfsizlik ----
+    "parol_min_uzunlik": "8",    # parolning eng kam uzunligi
+    "parol_harf_raqam": "1",     # "1" — harf ham, raqam ham bo'lishi shart
+    "parol_katta_kichik": "",    # "1" — katta va kichik harf
+    "parol_belgi": "",           # "1" — kamida bitta maxsus belgi
+    "parol_muddat_kun": "0",     # necha kunda parolni almashtirish shart (0 — muddatsiz)
+    "parol_kuchsiz_almashtir": "",  # "1" — parol talabga mos bo'lmasa, kirgandan so'ng almashtirish shart
+    "ikki_bosqich": "",          # "" — ixtiyoriy, "admin" — adminlar uchun majburiy, "hamma" — hamma uchun
 }
 
 # Tashkilot sozlamalari formasi saqlaydigan kalitlar (logo va LDAP — alohida formalarda)
 ORG_SOZLAMALAR = ["org_nomi", "org_bolim", "shahar", "topshiruvchi_lavozim", "topshiruvchi_fio", "tizim_manzili"]
 LDAP_SOZLAMALAR = [k for k in SOZLAMA_DEFAULTS if k.startswith("ldap_")]
 ZAXIRA_SOZLAMALAR = ["zaxira_avto", "zaxira_soat", "zaxira_saqlash", "audit_saqlash_kun"]
+XAVFSIZLIK_SOZLAMALAR = ["parol_min_uzunlik", "parol_harf_raqam", "parol_katta_kichik", "parol_belgi",
+                         "parol_muddat_kun", "parol_kuchsiz_almashtir", "ikki_bosqich"]
 
 
 class AuditYozuv(Base):

@@ -1,0 +1,38 @@
+{% extends "base.html" %}
+{% block title %}{{ _("Ikki bosqichli kirishni yoqish") }} - {{ _("IT Qurilmalar Taqsimot Tizimi") }}{% endblock %}
+{% block content %}
+<div class="page-header">
+    <h1 class="page-title">{{ _("Ikki bosqichli kirishni yoqish") }}</h1>
+    <div class="header-actions">
+        <a href="/profil" class="btn btn-secondary">{{ icon('arrow-left') }}{{ _("Profil") }}</a>
+    </div>
+</div>
+
+{% if error %}
+<div class="alert alert-error">{{ _(error) }}</div>
+{% endif %}
+
+<div class="card settings-form">
+    <ol class="setup-steps">
+        <li>{{ _("Telefoningizga autentifikator ilovasini o'rnating: Google Authenticator, Microsoft Authenticator, Aegis yoki 2FAS.") }}</li>
+        <li>{{ _("Ilovada \"+\" ni bosib, quyidagi QR kodni skanerlang.") }}
+            <div class="totp-setup">
+                <div class="totp-qr">{{ qr_svg }}</div>
+                <div class="totp-key">
+                    <small class="form-hint">{{ _("QR kodni skanerlab bo'lmasa, kalitni qo'lda kiriting:") }}</small>
+                    <code id="totp-secret">{{ secret_text }}</code>
+                    <small class="form-hint">{{ _("Turi: vaqtga asoslangan (TOTP), 6 raqam, 30 soniya.") }}</small>
+                </div>
+            </div>
+        </li>
+        <li>{{ _("Ilova ko'rsatgan 6 xonali kodni kiriting:") }}
+            <form method="post" action="/profil/2fa" class="totp-confirm">
+                <input type="hidden" name="token" value="{{ token }}">
+                <input type="text" name="kod" class="otp-input" inputmode="numeric" autocomplete="one-time-code"
+                       pattern="[0-9 ]{6,8}" maxlength="8" placeholder="123456" required autofocus>
+                <button type="submit" class="btn btn-primary">{{ icon('shield') }}{{ _("Tasdiqlash va yoqish") }}</button>
+            </form>
+        </li>
+    </ol>
+</div>
+{% endblock %}

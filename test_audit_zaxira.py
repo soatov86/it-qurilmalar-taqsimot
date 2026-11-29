@@ -16,6 +16,8 @@ from urllib.parse import unquote
 
 import requests
 
+import csrf_helper  # noqa: F401 — POST so'rovlarga CSRF tokeni (brauzerdagi kabi)
+
 import testdb
 
 BASE = "http://127.0.0.1:8000"
@@ -156,10 +158,10 @@ r = admin.get(BASE + "/admin/audit", params={"f6": "+998 90 000 00 01"})
 check("5e. O'zgarishlar ichidan qidirish", "Audit Testov" in r.text)
 
 uname = f"au{run}"
-admin.post(BASE + "/admin/users/create", data={"login": uname, "password": "parol123", "role": "user"},
+admin.post(BASE + "/admin/users/create", data={"login": uname, "password": "aud12345x", "role": "user"},
            allow_redirects=False)
 u = requests.Session()
-u.post(BASE + "/login", data={"login": uname, "password": "parol123"}, allow_redirects=False)
+u.post(BASE + "/login", data={"login": uname, "password": "aud12345x"}, allow_redirects=False)
 check("5f. Oddiy foydalanuvchi audit va zaxira sahifalarini ocholmaydi",
       u.get(BASE + "/admin/audit", allow_redirects=False).status_code == 403
       and u.get(BASE + "/admin/zaxira", allow_redirects=False).status_code == 403

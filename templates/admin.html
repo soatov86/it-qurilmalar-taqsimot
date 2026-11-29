@@ -44,7 +44,7 @@
         <tbody>
             {% for u, perm_count in user_info %}
             <tr{% if u.is_active is false %} class="row-disabled"{% endif %}>
-                <td><strong>{{ u.login }}</strong>{% if u.auth_source == 'ldap' %} <span class="badge badge-user" title="{{ _('Active Directory / LDAP orqali kiradi') }}">AD</span>{% endif %}</td>
+                <td><strong>{{ u.login }}</strong>{% if u.auth_source == 'ldap' %} <span class="badge badge-user" title="{{ _('Active Directory / LDAP orqali kiradi') }}">AD</span>{% endif %}{% if u.totp_secret %} <span class="badge badge-bosh" title="{{ _('Ikki bosqichli kirish yoqilgan') }}">2FA</span>{% endif %}{% if u.parol_almashtirish and u.auth_source != 'ldap' %} <span class="badge badge-qaytarilgan" title="{{ _('Keyingi kirishda parolni almashtiradi') }}">{{ icon('key') }}</span>{% endif %}</td>
                 <td>{{ u.full_name or '—' }}</td>
                 <td>{{ u.tabel_raqami or '—' }}</td>
                 <td class="nowrap">{{ u.telefon or '—' }}</td>
@@ -76,11 +76,15 @@
                     <a href="/admin/permissions?user_id={{ u.id }}" class="btn btn-sm btn-primary" title="{{ _('Huquqlar') }}" aria-label="{{ _('Huquqlar') }}">{{ icon('lock') }}</a>
                     {% endif %}
                     {% if u.auth_source != 'ldap' %}
-                    <button class="btn btn-sm btn-warning" data-id="{{ u.id }}" data-login="{{ u.login }}"
+                    <button class="btn btn-sm btn-warning" data-id="{{ u.id }}" data-login="{{ u.login }}" data-self="{{ '1' if u.id == current_admin_id else '0' }}"
                             title="{{ _('Parolni yangilash') }}" aria-label="{{ _('Parolni yangilash') }}"
                             onclick="openPassModal(this)">{{ icon('key') }}</button>
                     {% endif %}
                     {% if u.id != current_admin_id %}
+                    {% if u.totp_secret %}
+                    <button class="btn btn-sm btn-secondary" title="{{ _('Ikki bosqichli kirishni bekor qilish') }}" aria-label="{{ _('Ikki bosqichli kirishni bekor qilish') }}"
+                            data-id="{{ u.id }}" data-login="{{ u.login }}" onclick="reset2fa(this)">{{ icon('shield') }}</button>
+                    {% endif %}
                     {% if u.is_active is false %}
                     <button class="btn btn-sm btn-primary" title="{{ _('Faollashtirish') }}" aria-label="{{ _('Faollashtirish') }}"
                             data-id="{{ u.id }}" data-login="{{ u.login }}" data-active="0"
@@ -125,7 +129,8 @@
             </div>
             <div class="form-group" id="add_password_group">
                 <label>{{ _("Parol *") }}</label>
-                <input type="password" name="password" id="add_password" required minlength="4" placeholder="{{ _('Kamida 4 belgi') }}">
+                <input type="password" name="password" id="add_password" required minlength="{{ parol_min }}" maxlength="128" autocomplete="new-password" placeholder="{{ parol_talab }}">
+                <label class="check-label small"><input type="checkbox" name="parol_almashtirish" value="1" checked> {{ _("Birinchi kirishda parolni almashtirsin") }}</label>
             </div>
             <div class="form-group">
                 <label>{{ _("Ism familiyasi") }}</label>
@@ -217,7 +222,9 @@
             </div>
             <div class="form-group">
                 <label>{{ _("Yangi parol *") }}</label>
-                <input type="password" name="password" required minlength="4" placeholder="{{ _('Kamida 4 belgi') }}">
+                <input type="password" name="password" required minlength="{{ parol_min }}" maxlength="128" autocomplete="new-password" placeholder="{{ parol_talab }}">
+                <label class="check-label small"><input type="checkbox" name="parol_almashtirish" value="1" id="pass_must" checked> {{ _("Keyingi kirishda parolni almashtirsin") }}</label>
+                <small class="form-hint">{{ _("Foydalanuvchining ochiq sessiyalari yopiladi.") }}</small>
             </div>
             <div class="form-actions">
                 <button type="submit" class="btn btn-primary">{{ _("Yangilash") }}</button>
@@ -258,6 +265,8 @@ function openEditUserModal(btn) {
 function openPassModal(btn) {
     document.getElementById('pass-form').action = `/admin/users/${btn.dataset.id}/reset_password`;
     document.getElementById('pass_login').value = btn.dataset.login;
+    // O'z parolini yangilayotgan admin uchun "keyingi kirishda almashtirsin" ma'nosiz
+    document.getElementById('pass_must').closest('label').classList.toggle('hidden', btn.dataset.self === '1');
     document.getElementById('pass-modal').classList.remove('hidden');
 }
 function closeModal(id) {
@@ -270,6 +279,14 @@ function toggleUser(btn) {
     const form = document.createElement('form');
     form.method = 'POST';
     form.action = `/admin/users/${d.id}/toggle_active`;
+    document.body.appendChild(form);
+    form.submit();
+}
+function reset2fa(btn) {
+    if (!confirm(t("\"{0}\" uchun ikki bosqichli kirish bekor qilinsinmi? U keyingi kirishda faqat parol bilan kiradi va kerak bo'lsa qaytadan sozlaydi.", btn.dataset.login))) return;
+    const form = document.createElement('form');
+    form.method = 'POST';
+    form.action = `/admin/users/${btn.dataset.id}/reset_2fa`;
     document.body.appendChild(form);
     form.submit();
 }

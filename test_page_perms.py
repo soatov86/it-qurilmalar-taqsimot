@@ -3,6 +3,8 @@ import re
 
 import requests
 
+import csrf_helper  # noqa: F401 — POST so'rovlarga CSRF tokeni (brauzerdagi kabi)
+
 BASE = "http://127.0.0.1:8000"
 failures = []
 
@@ -34,7 +36,7 @@ check("Admin login", r.status_code == 302, f"-> {r.headers.get('Location')}")
 # ---------- Test user yaratish ----------
 LOGIN = "permtest1"
 r = admin.post(BASE + "/admin/users/create",
-               data={"login": LOGIN, "password": "test123", "full_name": "Perm Test", "role": "user"},
+               data={"login": LOGIN, "password": "test1234", "full_name": "Perm Test", "role": "user"},
                timeout=10, allow_redirects=False)
 check("Test user yaratildi", r.status_code == 302 and "kind=error" not in r.headers.get("Location", ""),
       r.headers.get("Location", ""))
@@ -45,7 +47,7 @@ uid = m.group(1)
 check("Test user ID topildi", bool(uid), f"-> id={uid}")
 
 # ---------- A. 0 huquq ----------
-s, r = login_session(LOGIN, "test123")
+s, r = login_session(LOGIN, "test1234")
 check("A: login -> /dashboard (hech qanday huquq yo'q)", r.status_code == 302 and r.headers.get("Location", "").endswith("/dashboard"),
       f"-> {r.headers.get('Location')}")
 for path in ("/dashboard", "/xodimlar", "/qurilmalar", "/taqsimot", "/taqsimot/tarix"):
@@ -55,7 +57,7 @@ for path in ("/dashboard", "/xodimlar", "/qurilmalar", "/taqsimot", "/taqsimot/t
 # ---------- B. dashboard.view ----------
 r = save_perms(uid, dashboard_view=True)
 check("B: dashboard.view berildi", r.status_code == 302 and "kind=error" not in r.headers.get("Location", ""), "")
-s, r = login_session(LOGIN, "test123")
+s, r = login_session(LOGIN, "test1234")
 check("B: login -> /dashboard", r.headers.get("Location", "").endswith("/dashboard"), f"-> {r.headers.get('Location')}")
 rr = s.get(BASE + "/dashboard", timeout=10)
 check("B: /dashboard -> 200", rr.status_code == 200, f"-> {rr.status_code}")
@@ -68,7 +70,7 @@ check("B: /xodimlar -> 403", rr.status_code == 403, f"-> {rr.status_code}")
 # ---------- C. faqat taqsimot.view (tarix YO'Q) ----------
 r = save_perms(uid, taqsimot_view=True)
 check("C: taqsimot.view berildi", r.status_code == 302, "")
-s, r = login_session(LOGIN, "test123")
+s, r = login_session(LOGIN, "test1234")
 check("C: login -> /taqsimot (birinchi ruxsatli sahifa)", r.headers.get("Location", "").endswith("/taqsimot"),
       f"-> {r.headers.get('Location')}")
 rr = s.get(BASE + "/taqsimot", timeout=10)
@@ -82,7 +84,7 @@ check("C: navbar'da Bosh sahifa yo'q", ">Bosh sahifa<" not in s.get(BASE + "/taq
 # ---------- D. + tarix.view ----------
 r = save_perms(uid, taqsimot_view=True, tarix_view=True)
 check("D: tarix.view berildi", r.status_code == 302, "")
-s, r = login_session(LOGIN, "test123")
+s, r = login_session(LOGIN, "test1234")
 rr = s.get(BASE + "/taqsimot/tarix", timeout=10)
 check("D: /taqsimot/tarix -> 200", rr.status_code == 200, f"-> {rr.status_code}")
 check("D: navbar'da Qurilmalar tarixi bor", ">Qurilmalar tarixi<" in rr.text)

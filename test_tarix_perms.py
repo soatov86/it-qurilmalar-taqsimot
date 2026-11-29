@@ -6,6 +6,8 @@ import testdb
 
 import requests
 
+import csrf_helper  # noqa: F401 — POST so'rovlarga CSRF tokeni (brauzerdagi kabi)
+
 BASE = "http://127.0.0.1:8000"
 DB = "it_hisobot.db"
 failures = []
@@ -72,7 +74,7 @@ cleanup_db()
 
 # ---------- Test user yaratish ----------
 r = admin.post(BASE + "/admin/users/create",
-               data={"login": LOGIN, "password": "test123", "full_name": "Tarix Test", "role": "user"},
+               data={"login": LOGIN, "password": "test1234", "full_name": "Tarix Test", "role": "user"},
                timeout=10, allow_redirects=False)
 check("Test user yaratildi", r.status_code == 302 and "kind=error" not in r.headers.get("Location", ""),
       r.headers.get("Location", ""))
@@ -126,29 +128,29 @@ new_tid = rows[1][0]   # eng so'nggi (o'chirish mumkin emas)
 
 # ---------- 1. Status sahifasida "📜 Tarix" havolasi ----------
 save_perms(uid, taqsimot_view=True)
-s, _ = login_session(LOGIN, "test123")
+s, _ = login_session(LOGIN, "test1234")
 r = s.get(BASE + "/taqsimot", timeout=10)
 check("1a. Status: tarix.view yo'q -> 'Tarix' havolasi YO'Q", 'title="Qurilma tarixi"' not in r.text)
 
 save_perms(uid, taqsimot_view=True, tarix_view=True)
-s, _ = login_session(LOGIN, "test123")
+s, _ = login_session(LOGIN, "test1234")
 r = s.get(BASE + "/taqsimot", timeout=10)
 check("1b. Status: tarix.view bor -> 'Tarix' havolasi BOR", 'title="Qurilma tarixi"' in r.text)
 
 # ---------- 2. Tarix sahifasida "Tarix yaratish" tugmasi ----------
 save_perms(uid, tarix_view=True)
-s, _ = login_session(LOGIN, "test123")
+s, _ = login_session(LOGIN, "test1234")
 r = s.get(BASE + "/taqsimot/tarix", timeout=10)
 check("2a. Tarix: tarix.add yo'q -> 'Tarix yaratish' tugmasi YO'Q", 'onclick="openTarixModal()"' not in r.text)
 
 save_perms(uid, tarix_view=True, tarix_add=True)
-s, _ = login_session(LOGIN, "test123")
+s, _ = login_session(LOGIN, "test1234")
 r = s.get(BASE + "/taqsimot/tarix", timeout=10)
 check("2b. Tarix: tarix.add bor -> 'Tarix yaratish' tugmasi BOR", 'onclick="openTarixModal()"' in r.text)
 
 # ---------- 3. Tarix sahifasida tahrirlash/o'chirish tugmalari ----------
 save_perms(uid, tarix_view=True, tarix_edit=True, tarix_delete=True)
-s, _ = login_session(LOGIN, "test123")
+s, _ = login_session(LOGIN, "test1234")
 # Tarix server tomonda sahifalanadi — test qurilmasining yozuvlarini inventar filtri (f0) bilan olamiz
 r = s.get(BASE + "/taqsimot/tarix", params={"f0": INV}, timeout=10)
 check("3a. Tarix: tarix.edit bor -> tahrirlash tugmasi BOR", 'onclick="openEditModal(this)"' in r.text)
@@ -157,21 +159,21 @@ check("3c. Eng so'nggi yozuvda o'chirish tugmasi BOR (hamma qator uchun)", f'dat
 check("3d. Eski yozuvda o'chirish tugmasi BOR", f'data-id="{old_tid}" title="O&#39;chirish"' in r.text)
 
 save_perms(uid, tarix_view=True)
-s, _ = login_session(LOGIN, "test123")
+s, _ = login_session(LOGIN, "test1234")
 r = s.get(BASE + "/taqsimot/tarix", timeout=10)
 check("3e. Tarix: edit/delete yo'q -> tugmalar YO'Q",
       'onclick="openEditModal(this)"' not in r.text and 'onclick="deleteTarix(this)"' not in r.text)
 
 # ---------- 4. Tahrirlash marshruti ----------
 save_perms(uid, tarix_view=True)
-s, _ = login_session(LOGIN, "test123")
+s, _ = login_session(LOGIN, "test1234")
 r = s.post(BASE + f"/taqsimot/{old_tid}/edit",
            data={"vaqt": "2026-01-11T09:00:00", "izoh": "tahrir", "next": "/taqsimot/tarix"},
            timeout=10, allow_redirects=False)
 check("4a. Edit: tarix.edit yo'q -> 403", r.status_code == 403, f"-> {r.status_code}")
 
 save_perms(uid, tarix_view=True, tarix_edit=True)
-s, _ = login_session(LOGIN, "test123")
+s, _ = login_session(LOGIN, "test1234")
 r = s.post(BASE + f"/taqsimot/{old_tid}/edit",
            data={"vaqt": "2026-01-11T09:00:00", "izoh": "tahrirlandi", "next": "/taqsimot/tarix"},
            timeout=10, allow_redirects=False)
@@ -199,7 +201,7 @@ con = db()
 qurilma_id2 = con.execute("SELECT id FROM qurilmalar WHERE inventar_raqami=?", (INV2,)).fetchone()[0]
 xodim_id2 = con.execute("SELECT id FROM xodimlar WHERE tabel_raqami=?", (TABEL2,)).fetchone()[0]
 con.close()
-s, _ = login_session(LOGIN, "test123")
+s, _ = login_session(LOGIN, "test1234")
 r = s.post(BASE + f"/taqsimot/{old_tid}/edit",
            data={"qurilma_id": qurilma_id2, "xodim_id": xodim_id2,
                  "vaqt": "2026-01-11T09:30:00", "izoh": "to'liq tahrir", "next": "/taqsimot/tarix"},
@@ -214,7 +216,7 @@ check("4f. Edit: qurilma va xodim o'zgardi",
       row[0] == qurilma_id2 and row[1] == xodim_id2 and row[2] == "to'liq tahrir", f"-> {row}")
 
 # 4g: Mavjud bo'lmagan qurilma/xodim bilan tahrirlash -> xato
-s, _ = login_session(LOGIN, "test123")
+s, _ = login_session(LOGIN, "test1234")
 r = s.post(BASE + f"/taqsimot/{old_tid}/edit",
            data={"qurilma_id": 999999, "xodim_id": xodim_id2,
                  "vaqt": "2026-01-11T09:30:00", "izoh": "xato", "next": "/taqsimot/tarix"},
@@ -225,14 +227,14 @@ check("4g. Edit: mavjud bo'lmagan qurilma -> xato (kind=error)",
 
 # ---------- 5. O'chirish marshruti ----------
 save_perms(uid, tarix_view=True)
-s, _ = login_session(LOGIN, "test123")
+s, _ = login_session(LOGIN, "test1234")
 r = s.post(BASE + f"/taqsimot/{old_tid}/delete",
            data={"next": "/taqsimot/tarix"},
            timeout=10, allow_redirects=False)
 check("5a. Delete: tarix.delete yo'q -> 403", r.status_code == 403, f"-> {r.status_code}")
 
 save_perms(uid, tarix_view=True, tarix_delete=True)
-s, _ = login_session(LOGIN, "test123")
+s, _ = login_session(LOGIN, "test1234")
 r = s.post(BASE + f"/taqsimot/{new_tid}/delete",
            data={"next": "/taqsimot/tarix"},
            timeout=10, allow_redirects=False)

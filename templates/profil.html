@@ -1,0 +1,86 @@
+{% extends "base.html" %}
+{% block title %}{{ _("Profil va xavfsizlik") }} - {{ _("IT Qurilmalar Taqsimot Tizimi") }}{% endblock %}
+{% block content %}
+<div class="page-header">
+    <h1 class="page-title">{{ _("Profil va xavfsizlik") }}</h1>
+</div>
+
+{% if majburiy == 'parol' %}
+<div class="alert alert-error">{{ _("Parolingiz muddati tugagan.") if parol_eskirgan else _("Administrator parolingizni almashtirishni talab qildi.") }} {{ _("Davom etish uchun yangi parol o'rnating.") }}</div>
+{% elif majburiy == '2fa' %}
+<div class="alert alert-error">{{ _("Siz uchun ikki bosqichli kirish majburiy. Davom etish uchun uni yoqing.") }}</div>
+{% endif %}
+{% if msg %}
+<div class="alert {{ 'alert-error' if request.query_params.get('kind') == 'error' else 'alert-success' }}">{{ _(msg) }}</div>
+{% endif %}
+
+<div class="card settings-form">
+    <div class="card-head"><h2>{{ user.full_name or user.login }}</h2>
+        <small>{{ user.login }} · {{ _("Admin") if user.role == 'admin' else _("Foydalanuvchi") }} · {{ "AD / LDAP" if user.auth_source == 'ldap' else _("Tizim paroli") }}</small></div>
+</div>
+
+<div class="card settings-form" id="parol">
+    <div class="card-head"><h2>{{ _("Parolni almashtirish") }}</h2>
+        {% if user.auth_source == 'ldap' %}
+        <small>{{ _("Siz Windows (domen) hisobingiz bilan kirasiz — parol domenda o'zgartiriladi (Ctrl+Alt+Del → Parolni o'zgartirish).") }}</small>
+        {% else %}
+        <small>{{ _("Talab:") }} {{ parol_talab }}.{% if parol_muddati %} {{ _("Parol har {0} kunda almashtirilishi kerak.", parol_muddati) }}{% endif %}</small>
+        {% endif %}
+    </div>
+    {% if user.auth_source != 'ldap' %}
+    <form method="post" action="/profil/parol" class="form-grid">
+        <div class="form-group form-full">
+            <label for="joriy">{{ _("Joriy parol") }}</label>
+            <input type="password" id="joriy" name="joriy" autocomplete="current-password" required style="max-width: 360px">
+        </div>
+        <div class="form-group">
+            <label for="yangi">{{ _("Yangi parol") }}</label>
+            <input type="password" id="yangi" name="yangi" autocomplete="new-password" required minlength="{{ parol_min }}" maxlength="128">
+        </div>
+        <div class="form-group">
+            <label for="tasdiq">{{ _("Yangi parolni takrorlang") }}</label>
+            <input type="password" id="tasdiq" name="tasdiq" autocomplete="new-password" required minlength="{{ parol_min }}" maxlength="128">
+        </div>
+        <div class="form-actions">
+            <button type="submit" class="btn btn-primary">{{ icon('key') }}{{ _("Parolni almashtirish") }}</button>
+        </div>
+    </form>
+    {% endif %}
+</div>
+
+<div class="card settings-form" id="ikki-bosqich">
+    <div class="card-head"><h2>{{ _("Ikki bosqichli kirish") }}
+        {% if user.totp_secret %}<span class="badge badge-bosh">{{ _("Yoqilgan") }}</span>{% else %}<span class="badge badge-qaytarilgan">{{ _("O'chiq") }}</span>{% endif %}</h2>
+        <small>{{ _("Paroldan tashqari telefondagi ilova (Google Authenticator, Microsoft Authenticator, Aegis va h.k.) bergan 6 xonali kod so'raladi. Parol boshqalarga ma'lum bo'lib qolsa ham hisobingizga kira olishmaydi.") }}</small>
+    </div>
+    {% if not user.totp_secret %}
+    <div class="form-actions">
+        <a href="/profil/2fa" class="btn btn-primary">{{ icon('shield') }}{{ _("Yoqish") }}</a>
+    </div>
+    {% else %}
+    <p class="form-hint">{{ _("Qolgan zaxira kodlar: {0} ta.", zaxira_kodlar_soni) }}{% if zaxira_kodlar_soni < 3 %} <strong class="settings-warn">{{ _("Yangi kodlar yarating.") }}</strong>{% endif %}</p>
+    <form method="post" class="form-grid">
+        <div class="form-group">
+            <label for="kod2">{{ _("Ilovadagi joriy kod (yoki zaxira kod)") }}</label>
+            <input type="text" id="kod2" name="kod" inputmode="numeric" autocomplete="one-time-code" maxlength="16" required>
+        </div>
+        <div class="form-actions">
+            <button type="submit" formaction="/profil/2fa/kodlar" class="btn btn-secondary">{{ icon('rotate') }}{{ _("Yangi zaxira kodlar") }}</button>
+            {% if not ikki_bosqich_majburiy %}
+            <button type="submit" formaction="/profil/2fa/ochirish" class="btn btn-danger"
+                    onclick="return confirm(t('Ikki bosqichli kirishni o\'chirasizmi?'))">{{ _("O'chirish") }}</button>
+            {% endif %}
+        </div>
+    </form>
+    {% if ikki_bosqich_majburiy %}<p class="form-hint">{{ _("Siz uchun ikki bosqichli kirish majburiy — uni o'chirib bo'lmaydi. Telefon almashganda administrator uni bekor qilib beradi.") }}</p>{% endif %}
+    {% endif %}
+</div>
+
+<div class="card settings-form" id="sessiyalar">
+    <div class="card-head"><h2>{{ _("Sessiyalar") }}</h2>
+        <small>{{ _("Boshqa kompyuter yoki telefonda tizimdan chiqish esdan chiqqan bo'lsa — ulardagi barcha sessiyalarni yoping. Shu brauzer tizimda qoladi.") }}</small></div>
+    <form method="post" action="/profil/sessiyalar" class="form-actions">
+        <button type="submit" class="btn btn-secondary">{{ icon('logout') }}{{ _("Boshqa qurilmalardagi sessiyalarni yopish") }}</button>
+    </form>
+</div>
+{% endblock %}

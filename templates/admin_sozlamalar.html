@@ -59,6 +59,44 @@
     </form>
 </div>
 
+<!-- Xavfsizlik -->
+<div class="card settings-form" id="xavfsizlik">
+    <div class="card-head"><h2>{{ _("Xavfsizlik") }}</h2><small>{{ _("Parol talablari va ikki bosqichli kirish. Yangi talablar parol keyingi marta o'rnatilganda qo'llanadi (Active Directory foydalanuvchilariga taalluqli emas).") }}</small></div>
+    <form method="post" action="/admin/sozlamalar/xavfsizlik" class="form-grid">
+        <div class="form-group form-group-section">
+            <label>{{ _("Parol talablari") }}</label>
+        </div>
+        <div class="form-group">
+            <label for="parol_min_uzunlik">{{ _("Parolning eng kam uzunligi") }}</label>
+            <input type="number" id="parol_min_uzunlik" name="parol_min_uzunlik" min="4" max="64" value="{{ soz.parol_min_uzunlik }}">
+        </div>
+        <div class="form-group">
+            <label for="parol_muddat_kun">{{ _("Parol amal qilish muddati (kun)") }}</label>
+            <input type="number" id="parol_muddat_kun" name="parol_muddat_kun" min="0" max="3650" value="{{ soz.parol_muddat_kun }}">
+            <small class="form-hint">{{ _("Muddat o'tgach, kirgandan so'ng yangi parol so'raladi. 0 — muddatsiz.") }}</small>
+        </div>
+        <div class="form-group form-full">
+            <label class="check-label"><input type="checkbox" name="parol_harf_raqam" value="1" {{ 'checked' if soz.parol_harf_raqam == '1' }}> {{ _("Harf va raqam bo'lishi shart") }}</label>
+            <label class="check-label"><input type="checkbox" name="parol_katta_kichik" value="1" {{ 'checked' if soz.parol_katta_kichik == '1' }}> {{ _("Katta va kichik harf bo'lishi shart") }}</label>
+            <label class="check-label"><input type="checkbox" name="parol_belgi" value="1" {{ 'checked' if soz.parol_belgi == '1' }}> {{ _("Maxsus belgi bo'lishi shart") }}</label>
+            <label class="check-label"><input type="checkbox" name="parol_kuchsiz_almashtir" value="1" {{ 'checked' if soz.parol_kuchsiz_almashtir == '1' }}> {{ _("Talabga mos bo'lmagan parolni kirishda almashtirish") }}</label>
+            <small class="form-hint">{{ _("Oxirgi belgi yoqilsa, eski oddiy parol bilan kirgan foydalanuvchidan darhol yangi parol so'raladi. Login, juda oddiy parollar (12345678, password...) har doim rad etiladi.") }}</small>
+        </div>
+        <div class="form-group form-group-section">
+            <label for="ikki_bosqich">{{ _("Ikki bosqichli kirish") }}</label>
+            <select id="ikki_bosqich" name="ikki_bosqich" style="max-width: 360px">
+                <option value="" {{ 'selected' if not soz.ikki_bosqich }}>{{ _("Ixtiyoriy") }}</option>
+                <option value="admin" {{ 'selected' if soz.ikki_bosqich == 'admin' }}>{{ _("Adminlar uchun majburiy") }}</option>
+                <option value="hamma" {{ 'selected' if soz.ikki_bosqich == 'hamma' }}>{{ _("Hamma uchun majburiy") }}</option>
+            </select>
+            <small class="form-hint">{{ _("Har kim o'zi yoqadi: Profil → Ikki bosqichli kirish. Majburiy bo'lsa, yoqmagan foydalanuvchi kirgandan so'ng avval uni sozlaydi (siz ham).") }}</small>
+        </div>
+        <div class="form-actions">
+            <button type="submit" class="btn btn-primary">{{ icon('save') }}{{ _("Saqlash") }}</button>
+        </div>
+    </form>
+</div>
+
 <!-- Active Directory / LDAP -->
 <div class="card settings-form" id="ldap">
     <div class="card-head"><h2>{{ _("Active Directory / LDAP orqali kirish") }}</h2><small>{{ _("Xodimlar tizimga Windows (domen) login va paroli bilan kiradi. Mahalliy foydalanuvchilar (masalan, admin) avvalgidek o'z paroli bilan kiraveradi.") }}</small></div>

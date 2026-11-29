@@ -143,9 +143,13 @@ def _serializer() -> URLSafeTimedSerializer:
     return URLSafeTimedSerializer(SECRET_KEY)
 
 
-def create_session(request: Request, user_id: int) -> None:
-    """Foydalanuvchi uchun session cookie yaratadi."""
-    payload = _serializer().dumps({"user_id": user_id})
+def create_session(request: Request, user_id: int, version: int = 0) -> None:
+    """Foydalanuvchi uchun session cookie yaratadi.
+
+    `version` — foydalanuvchining sessiya versiyasi: parol almashtirilganda yoki admin ikki bosqichli
+    kirishni bekor qilganda oshiriladi va eski cookie'lar darhol yaroqsiz bo'ladi.
+    """
+    payload = _serializer().dumps({"user_id": user_id, "v": int(version or 0)})
     request.response.set_cookie(
         SESSION_NAME,
         payload,
@@ -158,16 +162,57 @@ def create_session(request: Request, user_id: int) -> None:
     )
 
 
-def get_current_user_id(request: Request) -> int | None:
-    """Cookie dan foydalanuvchi ID sini olish (muvaffaqiyatsiz bo'lsa None)."""
+def get_session(request: Request) -> tuple[int, int] | None:
+    """(user_id, sessiya versiyasi) yoki None."""
     token = request.cookies.get(SESSION_NAME)
     if not token:
         return None
     try:
         data = _serializer().loads(token, max_age=SESSION_MAX_AGE)
-        return data.get("user_id")
+        uid = data.get("user_id")
+        return (int(uid), int(data.get("v") or 0)) if uid is not None else None
     except Exception:
         return None
+
+
+def get_current_user_id(request: Request) -> int | None:
+    """Cookie dan foydalanuvchi ID sini olish (muvaffaqiyatsiz bo'lsa None)."""
+    s = get_session(request)
+    return s[0] if s else None
+
+
+# ---------- Ikki bosqichli kirish: parol to'g'ri, kod kutilmoqda ----------
+PENDING_NAME = "it_hisobot_2fa"
+PENDING_MAX_AGE = 5 * 60  # kodni kiritish uchun 5 daqiqa
+
+
+def _pending_serializer() -> URLSafeTimedSerializer:
+    return URLSafeTimedSerializer(SECRET_KEY, salt="ikki-bosqich")
+
+
+def set_pending(response, request: Request, user_id: int, version: int, next_url: str | None) -> None:
+    payload = _pending_serializer().dumps({"user_id": user_id, "v": int(version or 0), "next": next_url or ""})
+    response.set_cookie(PENDING_NAME, payload, max_age=PENDING_MAX_AGE, httponly=True, samesite="strict",
+                        secure=request.url.scheme == "https", path="/login")
+
+
+def get_pending(request: Request) -> dict | None:
+    token = request.cookies.get(PENDING_NAME)
+    if not token:
+        return None
+    try:
+        return _pending_serializer().loads(token, max_age=PENDING_MAX_AGE)
+    except Exception:
+        return None
+
+
+def clear_pending(response) -> None:
+    response.delete_cookie(PENDING_NAME, path="/login")
+
+
+def setup_serializer() -> URLSafeTimedSerializer:
+    """Ikki bosqichli kirishni sozlash paytida yangi kalit formada imzolangan holda yuriladi (15 daqiqa)."""
+    return URLSafeTimedSerializer(SECRET_KEY, salt="ikki-bosqich-sozlash")
 
 
 def clear_session(request: Request) -> None:

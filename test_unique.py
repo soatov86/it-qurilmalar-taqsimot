@@ -7,6 +7,8 @@ from urllib.parse import unquote
 
 import requests
 
+import csrf_helper  # noqa: F401 — POST so'rovlarga CSRF tokeni (brauzerdagi kabi)
+
 BASE = "http://127.0.0.1:8000"
 results = []
 
