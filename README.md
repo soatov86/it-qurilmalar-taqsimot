@@ -28,6 +28,9 @@ with full history, permissions, Excel export and a UI in **Uzbek, Russian and En
 - **Device history** — every issue / return / write-off is kept; a device written off by
   mistake can be restored
 - **Excel export** — respects the current filters; 100 000 rows in ~2.5 s
+- **Excel import** — employees, devices, users and device history (issue / return / write-off).
+  Column headers may be in Uzbek, Russian or English; all rows are validated first and
+  **nothing is changed if any row has an error**. A template can be downloaded from each page.
 - **Users & permissions** — admin / user roles, view / add / edit / delete per page
 - **Database console** (admins only) — browse and edit tables, run SQL
 - **3 languages** — O'zbekcha, Русский, English (switch in one click)
@@ -92,6 +95,7 @@ python test_rbac.py
 python test_page_perms.py
 python test_tarix_perms.py
 python test_unique.py
+python test_import.py
 ```
 
 GitHub Actions runs the same suite on every push (Python 3.10, 3.12, 3.13).
@@ -120,6 +124,10 @@ qaytarib olish va hisobdan chiqarishni yurituvchi veb-ilova.
 - **Qurilmalar tarixi** — barcha berish, qaytarish va hisobdan chiqarish yozuvlari;
   adashib hisobdan chiqarilgan qurilmani tiklash mumkin
 - **Excel eksport** — joriy filtrlar bilan; 100 000 qator ~2.5 soniyada
+- **Exceldan import** — xodimlar, qurilmalar, foydalanuvchilar va qurilmalar tarixi
+  (berish / qaytarish / hisobdan chiqarish). Ustun nomlari o'zbek, rus yoki ingliz tilida
+  bo'lishi mumkin; avval hamma qator tekshiriladi va **bitta xato bo'lsa ham hech narsa
+  o'zgartirilmaydi**. Har bir sahifadan shablon yuklab olish mumkin.
 - **Foydalanuvchilar va huquqlar** — admin / user rollari, har bir sahifa uchun alohida huquqlar
 - **Ma'lumotlar bazasi boshqaruvi** (faqat admin) — jadvallarni ko'rish, tahrirlash, SQL so'rov
 - **3 til** — O'zbekcha, Русский, English

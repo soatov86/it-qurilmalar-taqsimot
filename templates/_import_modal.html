@@ -1,0 +1,62 @@
+{# Exceldan import: tugma + oyna (xodimlar, qurilmalar, tarix, admin sahifalarida umumiy).
+   Ishlatish: {% from "_import_modal.html" import import_button, import_modal with context %} #}
+
+{% macro import_button(modal_id) %}
+<button type="button" class="btn btn-secondary" onclick="openImportModal('{{ modal_id }}')">{{ icon('upload') }}{{ _("Exceldan import") }}</button>
+{% endmacro %}
+
+{% macro import_modal(modal_id, action, template_url, columns, required, note) %}
+<div id="{{ modal_id }}" class="modal hidden">
+    <div class="modal-content card import-modal">
+        <h2>{{ icon('upload') }}{{ _("Exceldan import") }}</h2>
+        <form method="post" action="{{ action }}" enctype="multipart/form-data" onsubmit="return importSubmit(this)">
+            <label class="file-drop">
+                <input type="file" name="file" required
+                       accept=".xlsx,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
+                       onchange="importFileChosen(this)">
+                <span class="file-drop-icon">{{ icon('upload') }}</span>
+                <span class="file-drop-text" data-empty="{{ _('Excel faylni tanlang (.xlsx)') }}">{{ _("Excel faylni tanlang (.xlsx)") }}</span>
+            </label>
+
+            <div class="import-help">
+                <div class="import-cols">
+                    <span class="muted">{{ _("Ustunlar:") }}</span>
+                    {% for c in columns %}
+                    <span class="chip{{ ' chip-req' if c in required }}">{{ _(c) }}{{ ' *' if c in required }}</span>
+                    {% endfor %}
+                </div>
+                <ul>
+                    <li>{{ note }}</li>
+                    <li>{{ _("Birinchi qator — sarlavha. Ustunlar tartibi va tili (UZ / RU / EN) ahamiyatsiz, ortiqcha ustunlar e'tiborga olinmaydi.") }}</li>
+                    <li>{{ _("Avval barcha qatorlar tekshiriladi: bitta xato bo'lsa ham hech narsa o'zgartirilmaydi.") }}</li>
+                </ul>
+                <a href="{{ template_url }}" class="btn btn-sm btn-secondary">{{ icon('download') }}{{ _("Shablonni yuklab olish") }}</a>
+            </div>
+
+            <div class="form-actions">
+                <button type="submit" class="btn btn-primary">{{ icon('upload') }}<span>{{ _("Import qilish") }}</span></button>
+                <button type="button" class="btn btn-secondary" onclick="closeImportModal('{{ modal_id }}')">{{ _("Bekor qilish") }}</button>
+            </div>
+        </form>
+    </div>
+</div>
+{% endmacro %}
+
+{% macro import_script() %}
+<script>
+function openImportModal(id) { document.getElementById(id).classList.remove('hidden'); }
+function closeImportModal(id) { document.getElementById(id).classList.add('hidden'); }
+function importFileChosen(input) {
+    var label = input.closest('.file-drop').querySelector('.file-drop-text');
+    label.textContent = input.files.length ? input.files[0].name : label.dataset.empty;
+    input.closest('.file-drop').classList.toggle('has-file', !!input.files.length);
+}
+// Ikki marta yuborilmasligi uchun tugmani o'chirib, "Yuklanmoqda..." ko'rsatamiz
+function importSubmit(form) {
+    var btn = form.querySelector('button[type=submit]');
+    btn.disabled = true;
+    btn.querySelector('span').textContent = t('Yuklanmoqda...');
+    return true;
+}
+</script>
+{% endmacro %}

@@ -2,12 +2,24 @@
 {% block title %}{{ _("Qurilmalar") }} - {{ _("IT Qurilmalar Taqsimot Tizimi") }}{% endblock %}
 {% block footer %}{% endblock %}
 {% block content %}
+{% from "_import_modal.html" import import_button, import_modal, import_script with context %}
 <div class="page-header">
     <h1 class="page-title">{{ _("Qurilmalar ro'yxati") }}</h1>
-    {% if perms.qurilmalar.add %}
-    <button class="btn btn-primary" onclick="openAddModal()">{{ icon('plus') }}{{ _("Yangi qurilma qo'shish") }}</button>
-    {% endif %}
+    <div class="header-actions">
+        <a href="/qurilmalar/excel" data-export="1" class="btn btn-info" title="{{ _('Excelga eksport qilish') }}">{{ icon('download') }}{{ _("Excelga eksport") }}</a>
+        {% if perms.qurilmalar.add %}
+        {{ import_button('import-modal') }}
+        <button class="btn btn-primary" onclick="openAddModal()">{{ icon('plus') }}{{ _("Yangi qurilma qo'shish") }}</button>
+        {% endif %}
+    </div>
 </div>
+{% if perms.qurilmalar.add %}
+{{ import_modal('import-modal', '/qurilmalar/import', '/qurilmalar/shablon',
+                ["Inventar raqami", "Turi", "Modeli", "Seria raqami", "Berilgan sana"],
+                ["Inventar raqami", "Turi", "Modeli", "Seria raqami"],
+                _("Yangi inventar raqamli qurilmalar qo'shiladi, mavjudlari yangilanadi. Status o'zgarmaydi (u Qurilmalar tarixi orqali o'zgaradi).")) }}
+{{ import_script() }}
+{% endif %}
 
 {% if msg %}
 <div class="alert {{ 'alert-success' if not request.query_params.get('kind') == 'error' else 'alert-error' }}">{{ _(msg) }}</div>

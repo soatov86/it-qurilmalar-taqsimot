@@ -2,12 +2,24 @@
 {% block title %}{{ _("Xodimlar") }} - {{ _("IT Qurilmalar Taqsimot Tizimi") }}{% endblock %}
 {% block footer %}{% endblock %}
 {% block content %}
+{% from "_import_modal.html" import import_button, import_modal, import_script with context %}
 <div class="page-header">
     <h1 class="page-title">{{ _("Xodimlar ro'yxati") }}</h1>
-    {% if perms.xodimlar.add %}
-    <button class="btn btn-primary" onclick="openAddModal()">{{ icon('plus') }}{{ _("Yangi xodim qo'shish") }}</button>
-    {% endif %}
+    <div class="header-actions">
+        <a href="/xodimlar/excel" data-export="1" class="btn btn-info" title="{{ _('Excelga eksport qilish') }}">{{ icon('download') }}{{ _("Excelga eksport") }}</a>
+        {% if perms.xodimlar.add %}
+        {{ import_button('import-modal') }}
+        <button class="btn btn-primary" onclick="openAddModal()">{{ icon('plus') }}{{ _("Yangi xodim qo'shish") }}</button>
+        {% endif %}
+    </div>
 </div>
+{% if perms.xodimlar.add %}
+{{ import_modal('import-modal', '/xodimlar/import', '/xodimlar/shablon',
+                ["Tabel raqami", "Ism familiyasi", "Telefon raqam", "Bo'lim kodi", "Bo'lim nomi"],
+                ["Tabel raqami", "Ism familiyasi", "Bo'lim kodi", "Bo'lim nomi"],
+                _("Yangi tabel raqamli xodimlar qo'shiladi, mavjudlari yangilanadi.")) }}
+{{ import_script() }}
+{% endif %}
 
 {% if msg %}
 <div class="alert {{ 'alert-success' if not request.query_params.get('kind') == 'error' else 'alert-error' }}">{{ _(msg) }}</div>

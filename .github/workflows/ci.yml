@@ -51,6 +51,9 @@ jobs:
       - name: Uniqueness tests
         run: python test_unique.py
 
+      - name: Excel import / export tests
+        run: python test_import.py
+
       - name: Server log
         if: always()
         run: cat server.log

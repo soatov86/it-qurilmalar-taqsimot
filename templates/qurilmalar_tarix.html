@@ -2,6 +2,14 @@
 {% block title %}{{ _("Qurilmalar tarixi") }} - {{ _("IT Qurilmalar Taqsimot Tizimi") }}{% endblock %}
 {% block footer %}{% endblock %}
 {% block content %}
+{% from "_import_modal.html" import import_button, import_modal, import_script with context %}
+{% if perms.tarix.add %}
+{{ import_modal('import-modal', '/taqsimot/tarix/import', '/taqsimot/tarix/shablon',
+                ["Inventar raqami", "Amal", "Tabel raqami", "Vaqt", "Izoh"],
+                ["Inventar raqami", "Amal", "Vaqt"],
+                _("Amal: Berish (tabel raqami kerak), Qaytarish yoki Hisobdan chiqarish. Qatorlar vaqt tartibida bajariladi; vaqt qurilmaning oxirgi yozuvidan oldin bo'lmasligi kerak.")) }}
+{{ import_script() }}
+{% endif %}
 <div class="page-header">
     <h1 class="page-title">{{ _("Qurilmalar tarixi") }}</h1>
     <div class="header-actions">
@@ -12,6 +20,7 @@
         <a href="/taqsimot" class="btn btn-secondary">{{ icon('arrow-left') }}{{ _("Qurilmalar statusi") }}</a>
         {% endif %}
         {% if perms.tarix.add %}
+        {{ import_button('import-modal') }}
         <button type="button" class="btn btn-primary" onclick="openTarixModal()">{{ icon('plus') }}{{ _("Tarix yaratish") }}</button>
         {% endif %}
     </div>

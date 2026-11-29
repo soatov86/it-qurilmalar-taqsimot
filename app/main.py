@@ -1,7 +1,7 @@
 from contextlib import asynccontextmanager
 from datetime import date, datetime, time
 
-from fastapi import Depends, FastAPI, Form, HTTPException, Request
+from fastapi import Depends, FastAPI, File, Form, HTTPException, Request, UploadFile
 from fastapi.responses import HTMLResponse, JSONResponse, RedirectResponse
 from fastapi.staticfiles import StaticFiles
 from fastapi.templating import Jinja2Templates
@@ -13,7 +13,7 @@ import json
 import os
 import re
 
-from . import crud, models, schemas
+from . import crud, excel_io, models, schemas
 from .auth import (
     clear_session,
     create_session,
@@ -421,27 +421,37 @@ def dashboard(request: Request, db: Session = Depends(get_db)):
 
 
 # ---------- Xodimlar ----------
-@app.get("/xodimlar", response_class=HTMLResponse)
-def xodimlar_page(request: Request, db: Session = Depends(get_db)):
-    require_perm(request, db, "xodimlar", "view")
+def _xodim_query(db: Session, as_rows: bool = False):
+    """Xodimlar ro'yxati so'rovi + ustun filtrlari (sahifa va Excel eksport uchun umumiy)."""
     X = models.Xodim
     u_upd, u_cr = aliased(models.User), aliased(models.User)
+    vaqt = func.coalesce(X.updated_at, X.created_at)
+    operator = func.coalesce(u_upd.login, u_cr.login)
+    cols = (X.tabel_raqami, X.ism_familiyasi, X.telefon, X.bo_lim_kodi, X.bo_lim_nomi, vaqt, operator)
     query = (
-        db.query(X)
+        (db.query(*cols).select_from(X) if as_rows else db.query(X))
         .outerjoin(u_upd, X.updated_by == u_upd.id)
         .outerjoin(u_cr, X.created_by == u_cr.id)
         .order_by(X.ism_familiyasi, X.id)
     )
     # Ustunlar tartibi shablondagi bilan bir xil: tabel, ism, telefon, kod, nom, vaqt, foydalanuvchi
-    pg = paginate(request, query, [
+    filters = [
         text_filter(X.tabel_raqami),
         text_filter(X.ism_familiyasi),
         text_filter(X.telefon),
         text_filter(X.bo_lim_kodi),
         text_filter(X.bo_lim_nomi),
-        datetime_filter(func.coalesce(X.updated_at, X.created_at)),
-        text_filter(func.coalesce(u_upd.login, u_cr.login)),
-    ])
+        datetime_filter(vaqt),
+        text_filter(operator),
+    ]
+    return query, filters
+
+
+@app.get("/xodimlar", response_class=HTMLResponse)
+def xodimlar_page(request: Request, db: Session = Depends(get_db)):
+    require_perm(request, db, "xodimlar", "view")
+    query, filters = _xodim_query(db)
+    pg = paginate(request, query, filters)
     return templates.TemplateResponse(
         request, "xodimlar.html", context(request, xodimlar=pg.items, pg=pg, msg=request.query_params.get("msg"))
     )
@@ -516,30 +526,40 @@ def xodim_delete(request: Request, xodim_id: int, db: Session = Depends(get_db))
 
 
 # ---------- Qurilmalar ----------
-@app.get("/qurilmalar", response_class=HTMLResponse)
-def qurilmalar_page(request: Request, db: Session = Depends(get_db)):
-    require_perm(request, db, "qurilmalar", "view")
+def _qurilma_query(db: Session, translate, as_rows: bool = False):
+    """Qurilmalar ro'yxati so'rovi + ustun filtrlari (sahifa va Excel eksport uchun umumiy)."""
     Q = models.Qurilma
-    _ = make_translator(get_lang(request))
     u_upd, u_cr = aliased(models.User), aliased(models.User)
     vaqt = func.coalesce(Q.updated_at, Q.created_at)
+    operator = func.coalesce(u_upd.login, u_cr.login)
+    cols = (Q.inventar_raqami, Q.turi, Q.modeli, Q.seria_raqami, Q.berilgan_sana, Q.status, vaqt, operator)
     query = (
-        db.query(Q)
+        (db.query(*cols).select_from(Q) if as_rows else db.query(Q))
         .outerjoin(u_upd, Q.updated_by == u_upd.id)
         .outerjoin(u_cr, Q.created_by == u_cr.id)
         .order_by(vaqt.desc(), Q.inventar_raqami)
     )
     # Ustunlar: inventar, turi, modeli, seria, berilgan sana, status, vaqt, foydalanuvchi
-    pg = paginate(request, query, [
+    filters = [
         text_filter(Q.inventar_raqami),
         text_filter(Q.turi),
         text_filter(Q.modeli),
         text_filter(Q.seria_raqami),
         datetime_filter(Q.berilgan_sana, "%d.%m.%Y"),
-        status_filter(Q.status, models.QURILMA_STATUS_LABELS, _),
+        status_filter(Q.status, models.QURILMA_STATUS_LABELS, translate),
         datetime_filter(vaqt),
-        text_filter(func.coalesce(u_upd.login, u_cr.login)),
-    ])
+        text_filter(operator),
+    ]
+    return query, filters
+
+
+@app.get("/qurilmalar", response_class=HTMLResponse)
+def qurilmalar_page(request: Request, db: Session = Depends(get_db)):
+    require_perm(request, db, "qurilmalar", "view")
+    Q = models.Qurilma
+    _ = make_translator(get_lang(request))
+    query, filters = _qurilma_query(db, _)
+    pg = paginate(request, query, filters)
     qurilmalar = pg.items
     # Autocomplete uchun bazadagi mavjud qurilma turlari
     turlar = [r[0] for r in db.query(Q.turi).distinct().order_by(Q.turi).all()]
@@ -1103,6 +1123,192 @@ def taqsimot_tarix_excel(request: Request, db: Session = Depends(get_db)):
     )
     data = build_xlsx(_("Qurilmalar tarixi"), [_(h) for h in headers], rows)
     return _excel_response(data, "qurilmalar_tarixi.xlsx")
+
+
+# ---------- Excel: eksport, shablon va import ----------
+# Import qoidalari (app/excel_io.py): sarlavha nomlari UZ/RU/EN, avval hamma qator tekshiriladi,
+# bitta xato bo'lsa ham hech narsa yozilmaydi.
+_IMPORT_MAX_ERRORS_SHOWN = 10
+
+
+def _fmt_sana(v) -> str:
+    return v.strftime("%d.%m.%Y") if v else ""
+
+
+def _template_xlsx(title: str, headers: list, required: set, translate) -> bytes:
+    """Bo'sh shablon: sarlavhalar joriy tilda, majburiylari "*" bilan."""
+    return build_xlsx(title, [translate(h) + (" *" if h in required else "") for h in headers], [])
+
+
+def _upload_bytes(file) -> bytes:
+    if file is None or not getattr(file, "filename", ""):
+        return b""
+    return file.file.read(excel_io.MAX_BYTES + 1)
+
+
+def _import_response(request: Request, db: Session, base: str, run):
+    """Importni bajaradi va natijani (yoki xatolar ro'yxatini) foydalanuvchi tilida qaytaradi."""
+    from urllib.parse import quote
+
+    _ = make_translator(get_lang(request))
+    try:
+        msg = run(_)
+        return redirect(f"{base}?msg={quote(msg, safe='')}")
+    except excel_io.ImportFailed as e:
+        db.rollback()
+        lines = []
+        for row_no, key, args in e.errors[:_IMPORT_MAX_ERRORS_SHOWN]:
+            # Argumentlardagi ustun nomlari ("Tabel raqami" va h.k.) ham tarjima qilinadi;
+            # foydalanuvchi qiymatlari lug'atda yo'q, shuning uchun o'zgarishsiz qoladi
+            args = tuple(_(a) if isinstance(a, str) else a for a in args)
+            text_ = _(key, *args)
+            lines.append(_("{0}-qator", row_no) + ": " + text_ if row_no else text_)
+        if len(e.errors) > _IMPORT_MAX_ERRORS_SHOWN:
+            lines.append(_("… va yana {0} ta xato", len(e.errors) - _IMPORT_MAX_ERRORS_SHOWN))
+        head = _("Import bekor qilindi — hech narsa o'zgartirilmadi. Xatolar soni: {0}", len(e.errors))
+        msg = head + "\n" + "\n".join(lines)
+        return redirect(f"{base}?msg={quote(msg, safe='')}&kind=error")
+    except Exception as e:  # kutilmagan xato (masalan, baza cheklovi) — hech narsa saqlanmaydi
+        db.rollback()
+        msg = _("Import bekor qilindi — hech narsa o'zgartirilmadi. Xatolar soni: {0}", 1) + "\n" + str(e)[:300]
+        return redirect(f"{base}?msg={quote(msg, safe='')}&kind=error")
+
+
+# --- Xodimlar ---
+_XODIM_HEADERS = ["Tabel raqami", "Ism familiyasi", "Telefon raqam", "Bo'lim kodi", "Bo'lim nomi"]
+_XODIM_REQUIRED = {"Tabel raqami", "Ism familiyasi", "Bo'lim kodi", "Bo'lim nomi"}
+
+
+@app.get("/xodimlar/excel")
+def xodimlar_excel(request: Request, db: Session = Depends(get_db)):
+    """Xodimlar -> Excel (sahifadagi filtrlar bilan). Shu faylni tahrirlab qayta import qilish mumkin."""
+    require_perm(request, db, "xodimlar", "view")
+    _ = make_translator(get_lang(request))
+    query, filters = _xodim_query(db, as_rows=True)
+    data = _apply_column_filters(request, query, filters).all()
+    rows = ((t, i, tel or "", k, n, _fmt_vaqt(v), op or "") for t, i, tel, k, n, v, op in data)
+    headers = [_(h) for h in _XODIM_HEADERS + ["Vaqt", "Foydalanuvchi"]]
+    return _excel_response(build_xlsx(_("Xodimlar"), headers, rows), "xodimlar.xlsx")
+
+
+@app.get("/xodimlar/shablon")
+def xodimlar_shablon(request: Request, db: Session = Depends(get_db)):
+    require_perm(request, db, "xodimlar", "add")
+    _ = make_translator(get_lang(request))
+    return _excel_response(_template_xlsx(_("Xodimlar"), _XODIM_HEADERS, _XODIM_REQUIRED, _), "xodimlar_shablon.xlsx")
+
+
+@app.post("/xodimlar/import")
+def xodimlar_import(request: Request, file: UploadFile = File(None), db: Session = Depends(get_db)):
+    """Exceldan xodimlar: yangi tabel raqami — qo'shiladi, mavjudi — yangilanadi (tahrirlash huquqi bilan)."""
+    user = require_perm(request, db, "xodimlar", "add")
+    can_edit = crud.user_has_perm(db, user, "xodimlar", "edit")
+    data = _upload_bytes(file)
+
+    def run(_):
+        added, updated = excel_io.import_xodimlar(db, data, user.id, can_edit)
+        return _("Import tugadi: {0} ta qo'shildi, {1} ta yangilandi", added, updated)
+    return _import_response(request, db, "/xodimlar", run)
+
+
+# --- Qurilmalar ---
+_QURILMA_HEADERS = ["Inventar raqami", "Turi", "Modeli", "Seria raqami", "Berilgan sana"]
+_QURILMA_REQUIRED = {"Inventar raqami", "Turi", "Modeli", "Seria raqami"}
+
+
+@app.get("/qurilmalar/excel")
+def qurilmalar_excel(request: Request, db: Session = Depends(get_db)):
+    require_perm(request, db, "qurilmalar", "view")
+    _ = make_translator(get_lang(request))
+    query, filters = _qurilma_query(db, _, as_rows=True)
+    data = _apply_column_filters(request, query, filters).all()
+    labels = {k: _(v) for k, v in models.QURILMA_STATUS_LABELS.items()}
+    rows = ((inv, turi, modeli, seria, _fmt_sana(sana), labels.get(st, st), _fmt_vaqt(v), op or "")
+            for inv, turi, modeli, seria, sana, st, v, op in data)
+    headers = [_(h) for h in _QURILMA_HEADERS + ["Status", "Vaqt", "Foydalanuvchi"]]
+    return _excel_response(build_xlsx(_("Qurilmalar"), headers, rows), "qurilmalar.xlsx")
+
+
+@app.get("/qurilmalar/shablon")
+def qurilmalar_shablon(request: Request, db: Session = Depends(get_db)):
+    require_perm(request, db, "qurilmalar", "add")
+    _ = make_translator(get_lang(request))
+    return _excel_response(_template_xlsx(_("Qurilmalar"), _QURILMA_HEADERS, _QURILMA_REQUIRED, _), "qurilmalar_shablon.xlsx")
+
+
+@app.post("/qurilmalar/import")
+def qurilmalar_import(request: Request, file: UploadFile = File(None), db: Session = Depends(get_db)):
+    """Exceldan qurilmalar: yangi inventar raqami — qo'shiladi, mavjudi — yangilanadi. Status o'zgarmaydi."""
+    user = require_perm(request, db, "qurilmalar", "add")
+    can_edit = crud.user_has_perm(db, user, "qurilmalar", "edit")
+    data = _upload_bytes(file)
+
+    def run(_):
+        added, updated = excel_io.import_qurilmalar(db, data, user.id, can_edit)
+        return _("Import tugadi: {0} ta qo'shildi, {1} ta yangilandi", added, updated)
+    return _import_response(request, db, "/qurilmalar", run)
+
+
+# --- Qurilmalar tarixi (faqat import; eksport — /taqsimot/tarix/excel) ---
+_TARIX_HEADERS = ["Inventar raqami", "Amal", "Tabel raqami", "Vaqt", "Izoh"]
+_TARIX_REQUIRED = {"Inventar raqami", "Amal", "Vaqt"}
+
+
+@app.get("/taqsimot/tarix/shablon")
+def tarix_shablon(request: Request, db: Session = Depends(get_db)):
+    require_perm(request, db, "tarix", "add")
+    _ = make_translator(get_lang(request))
+    return _excel_response(_template_xlsx(_("Qurilmalar tarixi"), _TARIX_HEADERS, _TARIX_REQUIRED, _), "tarix_shablon.xlsx")
+
+
+@app.post("/taqsimot/tarix/import")
+def tarix_import(request: Request, file: UploadFile = File(None), db: Session = Depends(get_db)):
+    """Exceldan berish / qaytarish / hisobdan chiqarish amallari (vaqt tartibida bajariladi)."""
+    user = require_perm(request, db, "tarix", "add")
+    data = _upload_bytes(file)
+
+    def run(_):
+        done = excel_io.import_tarix(db, data, user.id)
+        return _("Import tugadi: {0} ta amal bajarildi", done)
+    return _import_response(request, db, "/taqsimot/tarix", run)
+
+
+# --- Foydalanuvchilar (admin) ---
+_USER_HEADERS = ["Login", "Parol", "Ism familiyasi", "Tabel raqami", "Telefon", "Rol", "Izoh"]
+_USER_REQUIRED = {"Login"}
+
+
+@app.get("/admin/users/excel")
+def admin_users_excel(request: Request, db: Session = Depends(get_db)):
+    """Foydalanuvchilar -> Excel. Parollar (va ularning xeshlari) hech qachon eksport qilinmaydi."""
+    require_admin(request, db)
+    _ = make_translator(get_lang(request))
+    rows = (
+        (u.login, u.full_name or "", u.tabel_raqami or "", u.telefon or "",
+         _("Admin") if u.role == "admin" else _("User"), u.izoh or "")
+        for u in crud.get_users(db)
+    )
+    headers = [_(h) for h in ["Login", "Ism familiyasi", "Tabel raqami", "Telefon", "Rol", "Izoh"]]
+    return _excel_response(build_xlsx(_("Foydalanuvchilar"), headers, rows), "foydalanuvchilar.xlsx")
+
+
+@app.get("/admin/users/shablon")
+def admin_users_shablon(request: Request, db: Session = Depends(get_db)):
+    require_admin(request, db)
+    _ = make_translator(get_lang(request))
+    return _excel_response(_template_xlsx(_("Foydalanuvchilar"), _USER_HEADERS, _USER_REQUIRED, _), "foydalanuvchilar_shablon.xlsx")
+
+
+@app.post("/admin/users/import")
+def admin_users_import(request: Request, file: UploadFile = File(None), db: Session = Depends(get_db)):
+    """Exceldan foydalanuvchilar: yangi login — qo'shiladi (parol majburiy), mavjudi — yangilanadi."""
+    admin = require_admin(request, db)
+    data = _upload_bytes(file)
+
+    def run(_):
+        added, updated = excel_io.import_users(db, data, admin)
+        return _("Import tugadi: {0} ta qo'shildi, {1} ta yangilandi", added, updated)
+    return _import_response(request, db, "/admin", run)
 
 
 # ---------- Admin panel ----------

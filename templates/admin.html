@@ -2,10 +2,18 @@
 {% block title %}{{ _("Admin panel") }} - {{ _("IT Qurilmalar Taqsimot Tizimi") }}{% endblock %}
 {% block footer %}{% endblock %}
 {% block content %}
+{% from "_import_modal.html" import import_button, import_modal, import_script with context %}
+{{ import_modal('import-modal', '/admin/users/import', '/admin/users/shablon',
+                ["Login", "Parol", "Ism familiyasi", "Tabel raqami", "Telefon", "Rol", "Izoh"],
+                ["Login"],
+                _("Yangi loginlar qo'shiladi (parol majburiy), mavjudlari yangilanadi; parol ustuni bo'sh bo'lsa, parol o'zgarmaydi. Rol: admin yoki user.")) }}
+{{ import_script() }}
 <div class="page-header">
     <h1 class="page-title">{{ _("Admin panel") }}</h1>
     <div class="header-actions">
         <a href="/admin/database" class="btn btn-secondary">{{ icon('database') }}{{ _("Ma'lumotlar bazasi") }}</a>
+        <a href="/admin/users/excel" class="btn btn-info" title="{{ _('Excelga eksport qilish') }}">{{ icon('download') }}{{ _("Excelga eksport") }}</a>
+        {{ import_button('import-modal') }}
         <button class="btn btn-primary" onclick="openAddUserModal()">{{ icon('plus') }}{{ _("Yangi foydalanuvchi") }}</button>
     </div>
 </div>

@@ -1017,6 +1017,42 @@ body.has-pag .container > .card:has(.table-data) { flex: 1 1 auto; margin-bottom
 .form-group select:disabled,
 .form-group textarea:disabled { background: var(--surface-3); color: var(--muted); cursor: not-allowed; box-shadow: none; }
 
+/* ===== Exceldan import oynasi ===== */
+.import-modal { max-width: 600px; }
+.file-drop {
+    position: relative;
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    padding: 14px;
+    border: 2px dashed var(--border-strong);
+    border-radius: var(--radius);
+    background: var(--surface-2);
+    color: var(--muted);
+    cursor: pointer;
+    transition: border-color 0.15s, background 0.15s;
+}
+.file-drop:hover { border-color: var(--primary); background: var(--primary-soft); color: var(--primary-soft-text); }
+.file-drop.has-file { border-style: solid; border-color: var(--success-border); background: var(--success-soft); color: var(--success); }
+.file-drop input[type=file] { position: absolute; inset: 0; opacity: 0; cursor: pointer; width: 100%; }
+.file-drop-icon { display: grid; place-items: center; width: 34px; height: 34px; border-radius: 10px; background: var(--surface); }
+.file-drop-text { font-weight: 500; word-break: break-all; }
+.import-help { margin: 10px 0 4px; font-size: 0.82rem; color: var(--text-2); }
+.import-help ul { margin: 8px 0 10px 18px; display: flex; flex-direction: column; gap: 3px; }
+.import-cols { display: flex; flex-wrap: wrap; align-items: center; gap: 4px; }
+.chip {
+    display: inline-block;
+    padding: 1px 8px;
+    border-radius: 999px;
+    background: var(--surface-3);
+    color: var(--text-2);
+    font-size: 0.75rem;
+    font-weight: 500;
+}
+.chip-req { background: var(--primary-soft); color: var(--primary-soft-text); }
+/* Import natijasi / xatolar ro'yxati — qatorma-qator */
+.alert { white-space: pre-line; }
+
 /* Server rejimidagi jadval yangilanayotganda */
 .dt-loading tbody { opacity: 0.45; transition: opacity 0.15s; pointer-events: none; }
 .form-full { grid-column: 1 / -1; }

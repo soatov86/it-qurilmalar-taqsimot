@@ -486,8 +486,12 @@ def qaytarish(db: Session, taqsimot: models.Taqsimot, data: schemas.TaqsimotQayt
     return taqsimot
 
 
-def hisobdan_chiqarish(db: Session, qurilma: models.Qurilma, user_id: int | None = None):
-    """Qurilmani hisobdan chiqarish (har qanday holatdagi qurilma)."""
+def hisobdan_chiqarish(db: Session, qurilma: models.Qurilma, user_id: int | None = None,
+                       vaqt: datetime | None = None, izoh: str | None = None):
+    """Qurilmani hisobdan chiqarish (har qanday holatdagi qurilma).
+
+    vaqt/izoh — Exceldan importda fayldagi qiymatlar; berilmasa hozirgi vaqt va standart izoh.
+    """
     if qurilma.status == models.QURILMA_HISOB_CHIQARILGAN:
         raise HTTPException(400, "Bu qurilma allaqachon hisobdan chiqarilgan")
     # Eslatma: qurilma berilgan bo'lsa ham hisobdan chiqarish mumkin (oldingi holat hisobga olinmaydi).
@@ -500,8 +504,8 @@ def hisobdan_chiqarish(db: Session, qurilma: models.Qurilma, user_id: int | None
         xodim_id=None,
         qurilma_id=qurilma.id,
         # Boshqa taqsimot vaqtlari (forma orqali) mahalliy vaqtda — shu bilan bir xil bo'lsin
-        vaqt=datetime.now().replace(microsecond=0),
-        izoh="Hisobdan chiqarildi",
+        vaqt=vaqt or datetime.now().replace(microsecond=0),
+        izoh=izoh or "Hisobdan chiqarildi",
         created_by=user_id,
     )
     db.add(taqsimot)
