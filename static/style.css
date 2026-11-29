@@ -1631,3 +1631,11 @@ form.form-actions { margin: 0; }
     .inv-scan-row .btn-lg { padding-left: 12px; padding-right: 12px; }
     .inv-card-form .btn { flex: 1; justify-content: center; }
 }
+.perm-cell { display: inline-flex; flex-direction: column; align-items: center; gap: 3px; cursor: pointer; }
+.perm-own { font-size: 0.7rem; color: var(--primary-soft-text, var(--primary)); font-weight: 600; line-height: 1.2; text-align: center; max-width: 130px; }
+.inv-people summary { cursor: pointer; padding: 2px 0; }
+.inv-people summary::marker { color: var(--muted); }
+.inv-people form { margin-top: 10px; }
+.people-grid { grid-template-columns: repeat(auto-fill, minmax(240px, 1fr)); }
+.people-grid .check-label { flex-wrap: wrap; align-items: baseline; row-gap: 2px; }
+.people-grid .check-label input { align-self: center; }

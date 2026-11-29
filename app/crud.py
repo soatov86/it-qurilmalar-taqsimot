@@ -85,6 +85,8 @@ def delete_user(db: Session, user: models.User):
         db.query(model).filter(model.updated_by == user.id).update(
             {"updated_by": None}, synchronize_session=False
         )
+    I = models.InventarizatsiyaIshtirokchi
+    db.query(I).filter(I.user_id == user.id).delete(synchronize_session=False)
     db.delete(user)
     db.commit()
 

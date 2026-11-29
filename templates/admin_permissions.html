@@ -50,8 +50,12 @@
                     {% for action in perm_actions %}
                     <td class="perm-center">
                         {% if action in page_actions[page] %}
+                        {% set own = action_label(page, action) %}
+                        <label class="perm-cell">
                         <input type="checkbox" name="perm_{{ page }}_{{ action }}" class="perm-check"
                                {% if pmap[page][action] %}checked{% endif %}>
+                        {% if own != action_labels[action] %}<small class="perm-own">{{ _(own) }}</small>{% endif %}
+                        </label>
                         {% else %}
                         <span class="empty-text">—</span>
                         {% endif %}
@@ -63,7 +67,8 @@
         </table>
         <p class="perm-note">
             {{ _("Izoh:") }} <strong>{{ _("Taqsimot") }}</strong> {{ _("(Qurilmalar statusi) — faqat ko'rish (read-only).") }}<br>
-            <strong>{{ _("Tarix") }}</strong> {{ _("(Qurilmalar tarixi): \"Qo'shish\" = berish/qaytarish/hisobdan chiqarish (yangi tarix yozuvi), \"Tahrirlash\" = yozuvni to'liq tahrirlash (qurilma/xodim/vaqt/izoh), \"O'chirish\" = yozuvni o'chirish (hamma yozuv, eng so'nggisi ham).") }}
+            <strong>{{ _("Tarix") }}</strong> {{ _("(Qurilmalar tarixi): \"Qo'shish\" = berish/qaytarish/hisobdan chiqarish (yangi tarix yozuvi), \"Tahrirlash\" = yozuvni to'liq tahrirlash (qurilma/xodim/vaqt/izoh), \"O'chirish\" = yozuvni o'chirish (hamma yozuv, eng so'nggisi ham).") }}<br>
+            <strong>{{ _("Inventarizatsiya") }}</strong>: {{ _("\"Ko'rish\" = natijalar va hisobot, \"Boshlash va yakunlash\" = yangisini boshlash, ishtirokchilarni tanlash, yakunlash va qayta ochish, \"Skanerlash\" = qurilmalarni topildi deb belgilash (ishtirokchilar tanlangan bo'lsa — faqat ular), \"O'chirish\" = inventarizatsiyani o'chirish.") }}
         </p>
         <div class="form-actions">
             <button type="submit" class="btn btn-primary">{{ icon('save') }}{{ _("Huquqlarni saqlash") }}</button>

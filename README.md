@@ -305,8 +305,15 @@ Other actions:
 - A mark can be undone.
 - *Finish* closes the check, and it can be reopened.
 - Only one check can be open at a time.
-- Permissions: *view* shows the results, *add* starts a check, *edit* scans and finishes, *delete* deletes.
-  Someone with only *edit* can open device cards to mark them.
+- Permissions (*Admin panel → Permissions → Inventory check*):
+  - *View*: results and report.
+  - *Start and finish*: start a check, choose who scans, finish and reopen.
+  - *Scan*: mark devices as found.
+  - *Delete*: delete a check.
+
+  Someone with only *Scan* can open device cards to mark them.
+- **Who scans**: when starting, or later on the results page, you can pick the participants. Then only
+  they (and admins) can scan in that check. With nobody picked, everyone with *Scan* can.
 
 ### Security
 
@@ -639,8 +646,16 @@ Boshqa amallar:
 - Belgini bekor qilish mumkin.
 - *Yakunlash* inventarizatsiyani yopadi, uni qayta ochish ham mumkin.
 - Bir vaqtda faqat bitta inventarizatsiya ochiq bo'ladi.
-- Huquqlar: *ko'rish* — natijalar, *qo'shish* — boshlash, *tahrirlash* — skanerlash va yakunlash,
-  *o'chirish* — o'chirish. Faqat skanerlash huquqi bor xodim belgilash uchun qurilma kartasini ochadi.
+- Huquqlar (*Admin panel → Huquqlar → Inventarizatsiya*):
+  - *Ko'rish* — natijalar va hisobot.
+  - *Boshlash va yakunlash* — boshlash, kim skanerlashini tanlash, yakunlash va qayta ochish.
+  - *Skanerlash* — qurilmalarni topildi deb belgilash.
+  - *O'chirish* — inventarizatsiyani o'chirish.
+
+  Faqat *Skanerlash* huquqi bor xodim belgilash uchun qurilma kartasini ochadi.
+- **Kim skanerlaydi:** boshlaganda yoki keyin natijalar sahifasida ishtirokchilarni tanlash mumkin. Shunda
+  shu inventarizatsiyada faqat ular (va adminlar) skanerlaydi. Hech kim tanlanmasa, *Skanerlash* huquqi
+  borlarning hammasi skanerlaydi.
 
 **Xavfsizlik.**
 - **Profil** (yon panel pastidagi ismingizni bosing): parolni almashtirish, ikki bosqichli kirishni yoqish,

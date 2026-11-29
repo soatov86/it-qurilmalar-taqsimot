@@ -98,6 +98,7 @@ FIELD_LABELS = {
     "topilmadi": "Topilmadi",
     "kutilmagan": "Ro'yxatda yo'q edi",
     "filtr": "Ro'yxat",
+    "ishtirokchilar": "Kim skanerlaydi",
     # AD / LDAP sozlamalari
     "ldap_yoqilgan": "AD/LDAP orqali kirishni yoqish",
     "ldap_rejim": "Server turi",

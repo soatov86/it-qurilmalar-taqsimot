@@ -50,7 +50,7 @@ PAGE_ACTIONS = {
     "qurilmalar": ["view", "add", "edit", "delete"],
     "taqsimot": ["view"],
     "tarix": ["view", "add", "edit", "delete"],
-    # inventarizatsiya: ko'rish (natijalar), qo'shish (yangisini boshlash), tahrirlash (skanerlash, yakunlash), o'chirish
+    # inventarizatsiya: ko'rish (natijalar), qo'shish (boshlash, ishtirokchilar, yakunlash), tahrirlash (skanerlash), o'chirish
     "inventarizatsiya": ["view", "add", "edit", "delete"],
 }
 
@@ -82,8 +82,8 @@ ACTION_LABELS = {
 
 # Har bir (sahifa, amal) juftligi uchun aniqroq nomlar (bo'sh = odatiy ACTION_LABELS ishlatiladi)
 ACTION_LABELS_OVERRIDES = {
-    ("inventarizatsiya", "add"): "Boshlash",
-    ("inventarizatsiya", "edit"): "Skanerlash va yakunlash",
+    ("inventarizatsiya", "add"): "Boshlash va yakunlash",
+    ("inventarizatsiya", "edit"): "Skanerlash",
 }
 
 
@@ -397,3 +397,14 @@ class InventarizatsiyaQator(Base):
     joy = Column(String(150), nullable=True)        # qayerda topildi (xona, qavat ...)
 
     inventarizatsiya = relationship("Inventarizatsiya", back_populates="qatorlar")
+
+
+class InventarizatsiyaIshtirokchi(Base):
+    """Inventarizatsiyada skanerlaydigan foydalanuvchilar. Hech kim tanlanmasa — skanerlash huquqi borlarning hammasi."""
+
+    __tablename__ = "inventarizatsiya_ishtirokchilari"
+    __table_args__ = (UniqueConstraint("inv_id", "user_id", name="uq_inv_ishtirokchi"),)
+
+    id = Column(Integer, primary_key=True, index=True)
+    inv_id = Column(Integer, ForeignKey("inventarizatsiyalar.id", ondelete="CASCADE"), nullable=False, index=True)
+    user_id = Column(Integer, ForeignKey("users.id", ondelete="CASCADE"), nullable=False)

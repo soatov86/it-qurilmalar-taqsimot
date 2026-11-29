@@ -9,12 +9,12 @@
         {% if ochiq %}<span class="badge badge-band">{{ _("Davom etmoqda") }}</span>{% else %}<span class="badge badge-bosh">{{ _("Yakunlangan") }}</span>{% endif %}</h1>
     <div class="header-actions">
         <a href="/inventarizatsiya" class="btn btn-secondary">{{ icon('arrow-left') }}{{ _("Barcha inventarizatsiyalar") }}</a>
-        {% if ochiq and can_edit %}<a href="/inventarizatsiya/{{ inv.id }}/skaner" class="btn btn-primary">{{ icon('scan') }}{{ _("Skanerlash") }}</a>{% endif %}
+        {% if ochiq and can_scan %}<a href="/inventarizatsiya/{{ inv.id }}/skaner" class="btn btn-primary">{{ icon('scan') }}{{ _("Skanerlash") }}</a>{% endif %}
         <a href="/inventarizatsiya/{{ inv.id }}/excel" data-export="1" class="btn btn-info">{{ icon('download') }}{{ _("Excelga eksport") }}</a>
     </div>
 </div>
 
-<p class="page-hint">{{ _("Boshlangan:") }} {{ inv.boshlangan|vaqt }}{% if inv.yakunlangan %} · {{ _("Yakunlangan:") }} {{ inv.yakunlangan|vaqt }}{% endif %} · {{ filtr_text }}{% if inv.created_by_user %} · {{ inv.created_by_user.login }}{% endif %}{% if inv.izoh %}<br>{{ inv.izoh }}{% endif %}</p>
+<p class="page-hint">{{ _("Boshlangan:") }} {{ inv.boshlangan|vaqt }}{% if inv.yakunlangan %} · {{ _("Yakunlangan:") }} {{ inv.yakunlangan|vaqt }}{% endif %} · {{ filtr_text }}{% if inv.created_by_user %} · {{ inv.created_by_user.login }}{% endif %}<br>{{ _("Kim skanerlaydi:") }} {% if ishtirokchilar %}<strong>{{ ishtirokchilar|map(attribute='login')|join(', ') }}</strong>{% else %}{{ _("skanerlash huquqi borlarning hammasi") }}{% endif %}{% if inv.izoh %}<br>{{ inv.izoh }}{% endif %}</p>
 
 {% if msg %}
 <div class="alert {{ 'alert-error' if request.query_params.get('kind') == 'error' else 'alert-success' }}">{{ _(msg) }}</div>
@@ -70,7 +70,7 @@
                 <th><span class="col-name">{{ _("Topilgan vaqti") }}</span><input type="text" class="col-filter" placeholder="{{ _('Filtr') }}" autocomplete="off"></th>
                 <th><span class="col-name">{{ _("Kim topdi") }}</span><input type="text" class="col-filter" placeholder="{{ _('Filtr') }}" autocomplete="off"></th>
                 <th><span class="col-name">{{ _("Joy") }}</span><input type="text" class="col-filter" placeholder="{{ _('Filtr') }}" autocomplete="off"></th>
-                {% if ochiq and can_edit %}<th>{{ _("Amallar") }}</th>{% endif %}
+                {% if ochiq and can_scan %}<th>{{ _("Amallar") }}</th>{% endif %}
             </tr>
         </thead>
         <tbody>
@@ -86,7 +86,7 @@
                 <td class="nowrap">{{ r.topildi|vaqt }}</td>
                 <td>{{ r.topgan or '—' }}</td>
                 <td>{{ r.joy or '—' }}</td>
-                {% if ochiq and can_edit %}
+                {% if ochiq and can_scan %}
                 <td class="actions-cell">
                     {% if r.topildi %}
                     <form method="post" action="/inventarizatsiya/{{ inv.id }}/qator/{{ r.id }}/bekor?next={{ joriy|urlencode }}" class="inline-form"
@@ -104,14 +104,28 @@
     </table>
 </div>
 
-{% if can_edit or can_delete %}
+{% if can_manage and ochiq %}
+<details class="card inv-people" id="ishtirokchilar">
+    <summary><strong>{{ _("Kim skanerlaydi") }}</strong> — {% if ishtirokchilar %}{{ ishtirokchilar|map(attribute='login')|join(', ') }}{% else %}{{ _("skanerlash huquqi borlarning hammasi") }}{% endif %}</summary>
+    <form method="post" action="/inventarizatsiya/{{ inv.id }}/ishtirokchilar">
+        <p class="form-hint">{{ _("Hech kim tanlanmasa — skanerlash huquqi borlarning hammasi skanerlaydi. Adminlar har doim skanerlay oladi.") }}</p>
+        {% set tanlangan = ishtirokchilar|map(attribute='id')|list %}
+        {% include "_inv_ishtirokchilar.html" %}
+        <div class="form-actions">
+            <button type="submit" class="btn btn-primary">{{ icon('save') }}{{ _("Saqlash") }}</button>
+        </div>
+    </form>
+</details>
+{% endif %}
+
+{% if can_manage or can_delete %}
 <div class="inv-footer-actions">
-    {% if ochiq and can_edit %}
+    {% if ochiq and can_manage %}
     <form method="post" action="/inventarizatsiya/{{ inv.id }}/yakunlash" class="inline-form"
           onsubmit="return confirm(t('Inventarizatsiyani yakunlaysizmi? Topilmagan {0} ta qurilma hisobotda “topilmadi” bo\'lib qoladi.', '{{ st.topilmadi }}'))">
         <button type="submit" class="btn btn-success">{{ icon('check-circle') }}{{ _("Yakunlash") }}</button>
     </form>
-    {% elif can_edit and not boshqa_ochiq %}
+    {% elif can_manage and not boshqa_ochiq %}
     <form method="post" action="/inventarizatsiya/{{ inv.id }}/ochish" class="inline-form">
         <button type="submit" class="btn btn-secondary">{{ icon('rotate') }}{{ _("Qayta ochish") }}</button>
     </form>

@@ -1,0 +1,14 @@
+{# Inventarizatsiya ishtirokchilari (skanerlay oladiganlar) — boshlash oynasi va natijalar sahifasi uchun.
+   Kerakli o'zgaruvchilar: skanerlovchilar; ixtiyoriy: tanlangan (user id ro'yxati) #}
+{% set tanlangan = tanlangan or [] %}
+{% if skanerlovchilar %}
+<div class="check-grid people-grid">
+    {% for u in skanerlovchilar %}
+    <label class="check-label"><input type="checkbox" name="ishtirokchi" value="{{ u.id }}" {{ 'checked' if u.id in tanlangan }}>
+        {{ u.login }}{% if u.full_name %} <span class="form-hint">— {{ u.full_name }}</span>{% endif %}{% if u.role == 'admin' %} <span class="badge badge-admin">{{ _("Admin") }}</span>{% endif %}</label>
+    {% endfor %}
+</div>
+{% endif %}
+{% if not skanerlovchilar|rejectattr('role', 'equalto', 'admin')|list %}
+<small class="form-hint">{{ _("Oddiy foydalanuvchilarga skanerlash uchun Admin panel → Huquqlar → Inventarizatsiya → \"Skanerlash\" ni bering.") }}</small>
+{% endif %}

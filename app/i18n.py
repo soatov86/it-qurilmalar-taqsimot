@@ -906,7 +906,22 @@ _T = {
     "Davom etmoqda": ("Идёт", "In progress"),
     "Yakunlangan": ("Завершена", "Finished"),
     "Boshlash": ("Начать", "Start"),
-    "Skanerlash va yakunlash": ("Сканирование и завершение", "Scan and finish"),
+    "Boshlash va yakunlash": ("Начало и завершение", "Start and finish"),
+    "Kim skanerlaydi": ("Кто сканирует", "Who scans"),
+    "Kim skanerlaydi:": ("Кто сканирует:", "Who scans:"),
+    "skanerlash huquqi borlarning hammasi": ("все, у кого есть право сканирования", "everyone with the scan permission"),
+    "(hech kim tanlanmasa — skanerlash huquqi borlarning hammasi)": (
+        "(если никто не выбран — все, у кого есть право сканирования)", "(nobody selected means everyone with the scan permission)"),
+    "Hech kim tanlanmasa — skanerlash huquqi borlarning hammasi skanerlaydi. Adminlar har doim skanerlay oladi.": (
+        "Если никто не выбран — сканируют все, у кого есть право. Администраторы могут сканировать всегда.",
+        "If nobody is selected, everyone with the scan permission can scan. Admins can always scan."),
+    "Oddiy foydalanuvchilarga skanerlash uchun Admin panel → Huquqlar → Inventarizatsiya → \"Skanerlash\" ni bering.": (
+        "Чтобы обычные пользователи могли сканировать, выдайте им Админ-панель → Права → Инвентаризация → «Сканирование».",
+        "To let regular users scan, give them Admin panel → Permissions → Inventory check → \"Scan\"."),
+    "Ishtirokchilar saqlandi": ("Участники сохранены", "Participants saved"),
+    "\"Ko'rish\" = natijalar va hisobot, \"Boshlash va yakunlash\" = yangisini boshlash, ishtirokchilarni tanlash, yakunlash va qayta ochish, \"Skanerlash\" = qurilmalarni topildi deb belgilash (ishtirokchilar tanlangan bo'lsa — faqat ular), \"O'chirish\" = inventarizatsiyani o'chirish.": (
+        "«Просмотр» = результаты и отчёт, «Начало и завершение» = начать новую, выбрать участников, завершить и открыть снова, «Сканирование» = отмечать устройства найденными (если участники выбраны — только они), «Удаление» = удалить инвентаризацию.",
+        "\"View\" = results and report, \"Start and finish\" = start a new one, choose participants, finish and reopen, \"Scan\" = mark devices as found (only the participants, if any are chosen), \"Delete\" = delete the check."),
     "Skanerlash": ("Сканирование", "Scan"),
     "Natijalar": ("Результаты", "Results"),
     "Boshlangan": ("Начата", "Started"),

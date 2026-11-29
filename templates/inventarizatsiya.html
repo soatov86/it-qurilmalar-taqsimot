@@ -25,7 +25,7 @@
             <small class="form-hint">{{ _("Boshlangan:") }} {{ ochiq.boshlangan|vaqt }} · {{ filtr_text[ochiq.id] }}</small>
         </div>
         <div class="inv-active-actions">
-            {% if perms.inventarizatsiya.edit %}<a href="/inventarizatsiya/{{ ochiq.id }}/skaner" class="btn btn-primary btn-lg">{{ icon('scan') }}{{ _("Skanerlash") }}</a>{% endif %}
+            {% if can_scan_ochiq %}<a href="/inventarizatsiya/{{ ochiq.id }}/skaner" class="btn btn-primary btn-lg">{{ icon('scan') }}{{ _("Skanerlash") }}</a>{% endif %}
             <a href="/inventarizatsiya/{{ ochiq.id }}" class="btn btn-secondary">{{ icon('table') }}{{ _("Natijalar") }}</a>
         </div>
     </div>
@@ -104,6 +104,10 @@
                 <div class="check-grid">
                     {% for t in turlar %}<label class="check-label"><input type="checkbox" name="turi" value="{{ t }}"> {{ t }}</label>{% endfor %}
                 </div>
+            </div>
+            <div class="form-group form-full">
+                <label>{{ _("Kim skanerlaydi") }} <small class="form-hint">{{ _("(hech kim tanlanmasa — skanerlash huquqi borlarning hammasi)") }}</small></label>
+                {% include "_inv_ishtirokchilar.html" %}
             </div>
             <div class="form-group form-full">
                 <label for="inv-izoh">{{ _("Izoh") }}</label>

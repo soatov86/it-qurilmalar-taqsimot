@@ -1671,6 +1671,8 @@ def qurilma_karta(request: Request, qurilma_id: int, db: Session = Depends(get_d
         last_id = db.query(func.max(T.id)).filter(T.qurilma_id == q.id).scalar()
         faol = next((t for t in tarix if t.id == last_id), None) or (crud.get_taqsimot(db, last_id) if last_id else None)
     inv = inventar.ochiq(db) if inv_edit else None
+    if inv is not None and not inventar.can_scan(db, user, inv):
+        inv = None
     inv_qator = inventar.qator_of(db, inv.id, q.id) if inv else None
     return templates.TemplateResponse(
         request,
@@ -3007,6 +3009,14 @@ def _inv_or_404(db: Session, inv_id: int) -> models.Inventarizatsiya:
     return inv
 
 
+def _require_scan(request: Request, db: Session, inv: models.Inventarizatsiya) -> models.User:
+    """Skanerlash huquqi va shu inventarizatsiyaning ishtirokchisi bo'lish (tanlangan bo'lsa)."""
+    user = require_perm(request, db, "inventarizatsiya", "edit")
+    if not inventar.can_scan(db, user, inv):
+        raise HTTPException(status_code=403, detail="Ruxsat yo'q")
+    return user
+
+
 def _inv_redirect(request: Request, path: str, msg: str, error: bool = False, *args):
     from urllib.parse import quote
     text_ = make_translator(get_lang(request))(msg, *args)
@@ -3025,6 +3035,8 @@ def inventarizatsiya_list(request: Request, db: Session = Depends(get_db)):
         filtr_text={i.id: inventar.filtr_text(i, _) for i in invs}, turlar=inventar.turlar(db),
         bolimlar=inventar.bolimlar(db), qamrov=inventar.QAMROV, holat_labels=models.INV_HOLAT_LABELS,
         can_add=crud.user_has_perm(db, user, "inventarizatsiya", "add"),
+        skanerlovchilar=inventar.skanerlovchilar(db),
+        can_scan_ochiq=(lambda o: inventar.can_scan(db, user, o) if o else False)(inventar.ochiq(db)),
         msg=request.query_params.get("msg"), bugun=date.today().strftime("%d.%m.%Y")))
 
 
@@ -3043,9 +3055,13 @@ async def inventarizatsiya_create(request: Request, db: Session = Depends(get_db
     bolim = str(form.get("bolim") or "").strip() or None
     with audit.suppressed(db):
         inv = inventar.create(db, nomi, str(form.get("izoh") or "").strip()[:2000], tanlangan, bolim, qamrov, user.id)
+        inventar.set_ishtirokchilar(db, inv, form.getlist("ishtirokchi"))
     soni = inventar.stats(db, [inv.id])[inv.id]["kutilgan"]
-    audit.log(db, "qoshish", "inventarizatsiya", inv.id, inv.nomi,
-              {"kutilgan": [None, soni], "filtr": [None, inventar.filtr_text(inv, lambda s, *a: s)]})
+    changes = {"kutilgan": [None, soni], "filtr": [None, inventar.filtr_text(inv, lambda s, *a: s)]}
+    ishtirokchi = inventar.ishtirokchi_text(inventar.ishtirokchilar(db, inv.id))
+    if ishtirokchi:
+        changes["ishtirokchilar"] = [None, ishtirokchi]
+    audit.log(db, "qoshish", "inventarizatsiya", inv.id, inv.nomi, changes)
     db.commit()
     return redirect(f"/inventarizatsiya/{inv.id}")
 
@@ -3082,9 +3098,26 @@ def inventarizatsiya_view(request: Request, inv_id: int, db: Session = Depends(g
     return templates.TemplateResponse(request, "inventarizatsiya_natija.html", context(
         request, inv=inv, pg=pg, st=inventar.stats(db, [inv.id])[inv.id], natija=inventar.natija,
         natija_labels=inventar.natija_labels(inv), filtr_text=inventar.filtr_text(inv, _),
-        can_edit=crud.user_has_perm(db, user, "inventarizatsiya", "edit"),
+        can_scan=inventar.can_scan(db, user, inv),
+        can_manage=crud.user_has_perm(db, user, "inventarizatsiya", "add"),
         can_delete=crud.user_has_perm(db, user, "inventarizatsiya", "delete"),
+        ishtirokchilar=inventar.ishtirokchilar(db, inv.id), skanerlovchilar=inventar.skanerlovchilar(db),
         boshqa_ochiq=other is not None and other.id != inv.id, msg=request.query_params.get("msg")))
+
+
+@app.post("/inventarizatsiya/{inv_id}/ishtirokchilar")
+async def inventarizatsiya_ishtirokchilar(request: Request, inv_id: int, db: Session = Depends(get_db)):
+    """Kim skanerlaydi — inventarizatsiya davomida ham o'zgartirish mumkin."""
+    require_perm(request, db, "inventarizatsiya", "add")
+    inv = _inv_or_404(db, inv_id)
+    form = await request.form()
+    old = inventar.ishtirokchi_text(inventar.ishtirokchilar(db, inv.id))
+    inventar.set_ishtirokchilar(db, inv, form.getlist("ishtirokchi"))
+    new = inventar.ishtirokchi_text(inventar.ishtirokchilar(db, inv.id))
+    if old != new:
+        audit.log(db, "ozgartirish", "inventarizatsiya", inv.id, inv.nomi, {"ishtirokchilar": [old or None, new or None]})
+    db.commit()
+    return _inv_redirect(request, f"/inventarizatsiya/{inv.id}", "Ishtirokchilar saqlandi")
 
 
 @app.get("/inventarizatsiya/{inv_id}/excel")
@@ -3105,8 +3138,8 @@ def inventarizatsiya_excel(request: Request, inv_id: int, db: Session = Depends(
 
 @app.get("/inventarizatsiya/{inv_id}/skaner", response_class=HTMLResponse)
 def inventarizatsiya_skaner(request: Request, inv_id: int, db: Session = Depends(get_db)):
-    require_perm(request, db, "inventarizatsiya", "edit")
     inv = _inv_or_404(db, inv_id)
+    _require_scan(request, db, inv)
     if inv.holat != models.INV_OCHIQ:
         return redirect(f"/inventarizatsiya/{inv.id}")
     R = models.InventarizatsiyaQator
@@ -3139,8 +3172,8 @@ def _do_mark(db: Session, inv, qurilma, user, joy):
 def inventarizatsiya_skan(request: Request, inv_id: int, kod: str = Form(""), joy: str = Form(""),
                           db: Session = Depends(get_db)):
     """Skanerlangan kod (JSON javob — skaner sahifasi uchun)."""
-    user = require_perm(request, db, "inventarizatsiya", "edit")
     inv = _inv_or_404(db, inv_id)
+    user = _require_scan(request, db, inv)
     _ = make_translator(get_lang(request))
     if inv.holat != models.INV_OCHIQ:
         return JSONResponse({"natija": "yopiq", "xabar": _("Inventarizatsiya yakunlangan")}, status_code=409)
@@ -3165,8 +3198,8 @@ def inventarizatsiya_skan(request: Request, inv_id: int, kod: str = Form(""), jo
 def inventarizatsiya_belgilash(request: Request, inv_id: int, qurilma_id: int, joy: str = Form(""),
                                db: Session = Depends(get_db)):
     """Qurilma kartasidagi "Topildi" tugmasi (telefonning oddiy kamerasi bilan QR skanerlanganda)."""
-    user = require_perm(request, db, "inventarizatsiya", "edit")
     inv = _inv_or_404(db, inv_id)
+    user = _require_scan(request, db, inv)
     q = crud.get_qurilma(db, qurilma_id)
     if q is None:
         raise HTTPException(status_code=404, detail="Qurilma topilmadi")
@@ -3181,8 +3214,8 @@ def inventarizatsiya_belgilash(request: Request, inv_id: int, qurilma_id: int, j
 @app.post("/inventarizatsiya/{inv_id}/qator/{qator_id}/bekor")
 def inventarizatsiya_bekor(request: Request, inv_id: int, qator_id: int, db: Session = Depends(get_db)):
     """Adashib belgilanganini bekor qilish (ro'yxatda yo'q edi — qator o'chiriladi)."""
-    require_perm(request, db, "inventarizatsiya", "edit")
     inv = _inv_or_404(db, inv_id)
+    _require_scan(request, db, inv)
     r = db.get(models.InventarizatsiyaQator, qator_id)
     back = _safe_next(request.query_params.get("next")) or f"/inventarizatsiya/{inv.id}"
     if r is None or r.inv_id != inv.id:
@@ -3199,7 +3232,7 @@ def inventarizatsiya_bekor(request: Request, inv_id: int, qator_id: int, db: Ses
 
 @app.post("/inventarizatsiya/{inv_id}/yakunlash")
 def inventarizatsiya_yakunlash(request: Request, inv_id: int, db: Session = Depends(get_db)):
-    user = require_perm(request, db, "inventarizatsiya", "edit")
+    user = require_perm(request, db, "inventarizatsiya", "add")
     inv = _inv_or_404(db, inv_id)
     if inv.holat == models.INV_OCHIQ:
         inv.holat, inv.yakunlangan, inv.updated_by = models.INV_YAKUNLANGAN, datetime.now().replace(microsecond=0), user.id
@@ -3212,7 +3245,7 @@ def inventarizatsiya_yakunlash(request: Request, inv_id: int, db: Session = Depe
 
 @app.post("/inventarizatsiya/{inv_id}/ochish")
 def inventarizatsiya_ochish(request: Request, inv_id: int, db: Session = Depends(get_db)):
-    user = require_perm(request, db, "inventarizatsiya", "edit")
+    user = require_perm(request, db, "inventarizatsiya", "add")
     inv = _inv_or_404(db, inv_id)
     other = inventar.ochiq(db)
     if other is not None and other.id != inv.id:
@@ -3232,6 +3265,8 @@ def inventarizatsiya_delete(request: Request, inv_id: int, db: Session = Depends
     R = models.InventarizatsiyaQator
     nomi = inv.nomi
     db.query(R).filter(R.inv_id == inv.id).delete(synchronize_session=False)
+    I = models.InventarizatsiyaIshtirokchi
+    db.query(I).filter(I.inv_id == inv.id).delete(synchronize_session=False)
     db.query(models.Inventarizatsiya).filter(models.Inventarizatsiya.id == inv.id).delete(synchronize_session=False)
     audit.log(db, "ochirish", "inventarizatsiya", inv_id, nomi, {k: [st[k], None] for k in ("kutilgan", "topildi")})
     db.commit()

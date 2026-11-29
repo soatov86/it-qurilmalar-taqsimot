@@ -114,8 +114,8 @@ r = admin.get(BASE + f"/inventarizatsiya/{INV}/skaner")
 check("2a. Skaner sahifasi", r.status_code == 200 and 'id="scan-kod"' in r.text and "BarcodeDetector" in r.text)
 
 
-def skan(s, kod, joy=""):
-    r = s.post(BASE + f"/inventarizatsiya/{INV}/skan", data={"kod": kod, "joy": joy}, allow_redirects=False)
+def skan(s, kod, joy="", inv=None):
+    r = s.post(BASE + f"/inventarizatsiya/{inv or INV}/skan", data={"kod": kod, "joy": joy}, allow_redirects=False)
     try:
         return r.status_code, r.json()
     except ValueError:
@@ -174,7 +174,7 @@ check("4d. Ro'yxatda yo'q qurilma kartasida ogohlantirish", "inv-card-status war
 
 # ===================== 5. Huquqlar =====================
 users = {}
-for name, perms in (("v", ["view"]), ("e", ["view", "edit"])):
+for name, perms in (("v", ["view"]), ("e", ["view", "edit"]), ("e2", ["view", "edit"]), ("m", ["view", "add"])):
     login_ = f"inv{name}{run}"
     admin.post(BASE + "/admin/users/create", data={"login": login_, "password": "Inv-2026pass", "role": "user"},
                allow_redirects=False)
@@ -184,6 +184,8 @@ for name, perms in (("v", ["view"]), ("e", ["view", "edit"])):
     users[name] = (login_, uid)
 sv, _r = login(users["v"][0], "Inv-2026pass")
 se, _r = login(users["e"][0], "Inv-2026pass")
+se2, _r = login(users["e2"][0], "Inv-2026pass")
+sm, _r = login(users["m"][0], "Inv-2026pass")
 r = sv.get(BASE + "/inventarizatsiya")
 check("5a. Ko'rish huquqi: ro'yxat ochiladi, 'Yangi' tugmasi yo'q, menyuda bor", r.status_code == 200
       and "Yangi inventarizatsiya" not in r.text and 'href="/inventarizatsiya"' in r.text)
@@ -204,10 +206,20 @@ check("5i. Inventarizatsiya huquqi bo'lmagan foydalanuvchi uchun ochilmaydi",
       requests.Session().get(BASE + "/inventarizatsiya", allow_redirects=False).status_code == 302)
 admin.post(BASE + f"/inventarizatsiya/{INV}/qator/{one('SELECT id FROM inventarizatsiya_qatorlari WHERE inv_id=? AND inventar_raqami=?', INV, inv_no[2])[0]}/bekor",
            allow_redirects=False)
+check("5j. Faqat skanerlash huquqi: yakunlay olmaydi", se.post(BASE + f"/inventarizatsiya/{INV}/yakunlash",
+                                                                allow_redirects=False).status_code == 403)
+code, j = skan(sm, inv_no[2])
+check("5k. Faqat boshlash/yakunlash huquqi: skanerlay olmaydi", code == 403)
+r = admin.get(BASE + "/admin/permissions", params={"user_id": users["e"][1]})
+check("5l. Huquqlar sahifasida inventarizatsiya amallari o'z nomi bilan",
+      "Boshlash va yakunlash" in r.text and ">Skanerlash</small>" in r.text)
+r = sm.get(BASE + f"/inventarizatsiya/{INV}")
+check("5m. Boshlash/yakunlash huquqi: 'Yakunlash' tugmasi bor, 'Skanerlash' yo'q",
+      f"/inventarizatsiya/{INV}/yakunlash" in r.text and f"/inventarizatsiya/{INV}/skaner" not in r.text)
 
 # ===================== 6. Yakunlash va qayta ochish =====================
-r = admin.post(BASE + f"/inventarizatsiya/{INV}/yakunlash", allow_redirects=False)
-check("6a. Yakunlandi", "yakunlandi" in loc(r) and one("SELECT holat FROM inventarizatsiyalar WHERE id=?", INV)[0] == "yakunlangan", loc(r))
+r = sm.post(BASE + f"/inventarizatsiya/{INV}/yakunlash", allow_redirects=False)
+check("6a. Yakunlandi (boshlash/yakunlash huquqi bilan)", "yakunlandi" in loc(r) and one("SELECT holat FROM inventarizatsiyalar WHERE id=?", INV)[0] == "yakunlangan", loc(r))
 code, j = skan(admin, inv_no[2])
 check("6b. Yakunlangandan so'ng skan qabul qilinmaydi", code == 409 and j.get("natija") == "yopiq", (code, j))
 r = admin.get(BASE + f"/inventarizatsiya/{INV}", params={"f0": "Topilmadi"})
@@ -217,7 +229,7 @@ check("6d. Auditda yakunlash va natija", aud is not None and '"topildi": [null, 
       and '"kutilmagan": [null, 0]' in aud[0], aud)  # 3h da kutilmagan qator ham bekor qilingan
 check("6e. Skaner sahifasi yopiq inventarizatsiyada natijalarga qaytaradi",
       admin.get(BASE + f"/inventarizatsiya/{INV}/skaner", allow_redirects=False).headers.get("Location") == f"/inventarizatsiya/{INV}")
-r = admin.post(BASE + f"/inventarizatsiya/{INV}/ochish", allow_redirects=False)
+r = sm.post(BASE + f"/inventarizatsiya/{INV}/ochish", allow_redirects=False)
 check("6f. Qayta ochildi", one("SELECT holat FROM inventarizatsiyalar WHERE id=?", INV)[0] == "ochiq", loc(r))
 code, j = skan(admin, sn[2])
 check("6g. Qayta ochilgach skanerlash ishlaydi", j.get("natija") == "topildi", j)
@@ -229,11 +241,44 @@ r = admin.post(BASE + "/inventarizatsiya/create", data={"nomi": f"Bolim {run}", 
 INV2 = int(loc(r).rsplit("/", 1)[-1]) if re.search(r"/\d+$", loc(r)) else 0
 check("7a. Bo'lim filtri: faqat shu bo'lim xodimidagi qurilma", [x[0] for x in rows_of(INV2)] == [inv_no[1]], rows_of(INV2))
 admin.post(BASE + f"/inventarizatsiya/{INV2}/yakunlash", allow_redirects=False)
-r = admin.post(BASE + "/inventarizatsiya/create", data={"nomi": f"Ombor {run}", "qamrov": "omborda", "turi": [T, T2]},
-               allow_redirects=False)
+r = sm.post(BASE + "/inventarizatsiya/create", data={"nomi": f"Ombor {run}", "qamrov": "omborda", "turi": [T, T2],
+            "ishtirokchi": [users["e2"][1], users["v"][1]]}, allow_redirects=False)
 INV3 = int(loc(r).rsplit("/", 1)[-1]) if re.search(r"/\d+$", loc(r)) else 0
 check("7b. Omborda filtri: qaytarilgan qurilmalar (ikki tur)", sorted(x[0] for x in rows_of(INV3)) == [inv_no[3], inv_no[5]],
       rows_of(INV3))
+
+# ===================== 7x. Ishtirokchilar =====================
+def ishtirokchilar(inv_id):
+    return sorted(r[0] for r in testdb.connect().execute(
+        "SELECT user_id FROM inventarizatsiya_ishtirokchilari WHERE inv_id=?", (inv_id,)).fetchall())
+
+
+check("7c. Ishtirokchi saqlandi (skanerlash huquqi yo'q foydalanuvchi qo'shilmadi)", ishtirokchilar(INV3) == [users["e2"][1]],
+      ishtirokchilar(INV3))
+code, j = skan(se, inv_no[3], inv=INV3)
+check("7d. Ishtirokchi bo'lmagan skanerlovchi rad etiladi", code == 403)
+check("7e. ... skaner sahifasi ham", se.get(BASE + f"/inventarizatsiya/{INV3}/skaner", allow_redirects=False).status_code == 403)
+r = se.get(BASE + f"/q/{qid[3]}")
+check("7f. ... qurilma kartasida inventarizatsiya bloki yo'q", r.status_code == 200 and "/belgilash/" not in r.text
+      and 'id="inventarizatsiya"' not in r.text)
+check("7g. ... ro'yxatda 'Skanerlash' tugmasi yo'q", f"/inventarizatsiya/{INV3}/skaner" not in se.get(BASE + "/inventarizatsiya").text)
+code, j = skan(se2, inv_no[3], inv=INV3)
+check("7h. Ishtirokchi skanerlaydi", j.get("natija") == "topildi", j)
+check("7i. Ishtirokchi kartada belgilaydi", f"/inventarizatsiya/{INV3}/belgilash/{qid[5]}" in se2.get(BASE + f"/q/{qid[5]}").text)
+check("7j. Admin har doim skanerlay oladi", skan(admin, sn[5], inv=INV3)[1].get("natija") == "topildi")
+r = admin.get(BASE + f"/inventarizatsiya/{INV3}")
+check("7k. Natijalar sahifasida ishtirokchilar", users["e2"][0] in r.text and 'id="ishtirokchilar"' in r.text)
+check("7l. Skanerlovchi ishtirokchilarni o'zgartira olmaydi",
+      se.post(BASE + f"/inventarizatsiya/{INV3}/ishtirokchilar", data={"ishtirokchi": [users["e"][1]]},
+              allow_redirects=False).status_code == 403)
+r = sm.post(BASE + f"/inventarizatsiya/{INV3}/ishtirokchilar", data={"ishtirokchi": [users["e"][1]]}, allow_redirects=False)
+check("7m. Ishtirokchilar almashtirildi", "saqlandi" in loc(r) and ishtirokchilar(INV3) == [users["e"][1]], loc(r))
+check("7n. Endi yangi ishtirokchi skanerlay oladi, eskisi yo'q",
+      skan(se, inv_no[3], inv=INV3)[1].get("natija") == "oldin" and skan(se2, inv_no[3], inv=INV3)[0] == 403)
+aud = one("SELECT ozgarishlar FROM audit_jurnali WHERE obyekt='inventarizatsiya' AND obyekt_id=? AND amal='ozgartirish' ORDER BY id DESC", INV3)
+check("7o. Auditda ishtirokchilar o'zgarishi", aud and users["e2"][0] in aud[0] and users["e"][0] in aud[0], aud)
+sm.post(BASE + f"/inventarizatsiya/{INV3}/ishtirokchilar", data={}, allow_redirects=False)
+check("7p. Hech kim tanlanmasa — hamma skanerlovchi", ishtirokchilar(INV3) == [] and skan(se2, inv_no[3], inv=INV3)[1].get("natija") == "oldin")
 admin.post(BASE + f"/inventarizatsiya/{INV3}/yakunlash", allow_redirects=False)
 
 # ===================== 8. O'chirish =====================

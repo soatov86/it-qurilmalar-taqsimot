@@ -160,6 +160,52 @@ def stats(db: Session, inv_ids) -> dict:
     return out
 
 
+# ---------- Ishtirokchilar ----------
+def ishtirokchilar(db: Session, inv_id: int) -> list:
+    """Tanlangan ishtirokchilar (User obyektlari, login bo'yicha)."""
+    I, U = models.InventarizatsiyaIshtirokchi, models.User
+    return db.query(U).join(I, I.user_id == U.id).filter(I.inv_id == inv_id).order_by(U.login).all()
+
+
+def skanerlovchilar(db: Session) -> list:
+    """Skanerlay oladigan faol foydalanuvchilar: adminlar va inventarizatsiyada "skanerlash" huquqi borlar."""
+    U, P = models.User, models.Permission
+    users = db.query(U).filter((U.is_active.is_(None)) | (U.is_active.is_(True))).order_by(U.login).all()
+    perm = {p.user_id for p in db.query(P).filter(P.page == "inventarizatsiya", P.can_edit.is_(True)).all()}
+    return [u for u in users if u.role == "admin" or u.id in perm]
+
+
+def set_ishtirokchilar(db: Session, inv, user_ids) -> None:
+    """Ishtirokchilarni almashtirish (faqat skanerlay oladiganlar). Chaqiruvchi commit qiladi."""
+    I = models.InventarizatsiyaIshtirokchi
+    allowed = {u.id for u in skanerlovchilar(db)}
+    want = {int(x) for x in user_ids if str(x).isdigit() and int(x) in allowed}
+    have = {r.user_id for r in db.query(I).filter(I.inv_id == inv.id).all()}
+    if have - want:
+        db.query(I).filter(I.inv_id == inv.id, I.user_id.in_(have - want)).delete(synchronize_session=False)
+    for uid in want - have:
+        db.add(I(inv_id=inv.id, user_id=uid))
+    db.flush()
+
+
+def ishtirokchi_text(users) -> str:
+    return ", ".join(u.login for u in users)
+
+
+def can_scan(db: Session, user, inv) -> bool:
+    """Skanerlash: "skanerlash" huquqi va (ishtirokchilar tanlangan bo'lsa) ular orasida bo'lish. Admin — har doim."""
+    if user is None or inv is None:
+        return False
+    if user.role == "admin":
+        return True
+    from . import crud
+    if not crud.user_has_perm(db, user, "inventarizatsiya", "edit"):
+        return False
+    I = models.InventarizatsiyaIshtirokchi
+    ids = [r[0] for r in db.query(I.user_id).filter(I.inv_id == inv.id).all()]
+    return not ids or user.id in ids
+
+
 def natija_labels(inv) -> dict:
     labels = dict(models.INV_NATIJA_LABELS)
     if inv.holat == models.INV_OCHIQ:
