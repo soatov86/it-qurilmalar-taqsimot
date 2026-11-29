@@ -99,6 +99,62 @@ The first run creates a virtual environment (`.venv`) and installs the dependenc
 
 Requires Docker with Compose v2.24+ (Docker Desktop on Windows/macOS, Docker Engine on Linux).
 
+<details>
+<summary><b>Installing Docker</b> (click to expand)</summary>
+
+**Windows 10/11 (64-bit) — Docker Desktop**
+
+1. Make sure virtualization is enabled: *Task Manager → Performance → CPU → Virtualization: Enabled*
+   (if not, enable Intel VT-x / AMD-V in BIOS/UEFI).
+2. Install WSL 2 — in an **administrator** PowerShell, then restart the computer:
+   ```powershell
+   wsl --install
+   ```
+3. Install Docker Desktop — either download it from
+   <https://docs.docker.com/desktop/setup/install/windows-install/> or run:
+   ```powershell
+   winget install -e --id Docker.DockerDesktop
+   ```
+   During setup leave **"Use WSL 2 instead of Hyper-V"** checked. Log out / restart when asked.
+4. Start **Docker Desktop** from the Start menu and wait until it says *Engine running*.
+   Optionally enable *Settings → General → Start Docker Desktop when you sign in* so the app
+   comes back after a reboot (the container restarts by itself thanks to `restart: unless-stopped`).
+5. Check in a new terminal:
+   ```powershell
+   docker --version
+   docker compose version
+   ```
+
+**macOS — Docker Desktop**
+
+Download the build for your chip (Apple silicon or Intel) from
+<https://docs.docker.com/desktop/setup/install/mac-install/> (or `brew install --cask docker`),
+drag it to *Applications*, start it and wait for *Engine running*. Check with `docker compose version`.
+
+**Linux (Ubuntu, Debian, Fedora, …) — Docker Engine**
+
+Docker Desktop is not needed on a server; install the engine with the Compose plugin:
+
+```bash
+curl -fsSL https://get.docker.com | sudo sh     # official install script
+sudo usermod -aG docker $USER                   # run docker without sudo (log out and back in)
+sudo systemctl enable --now docker              # start now and on every boot
+docker compose version
+```
+
+Step-by-step instructions for each distribution: <https://docs.docker.com/engine/install/>.
+
+**Common problems**
+
+- *"WSL 2 installation is incomplete"* / *"Virtualization support not detected"* — repeat steps 1–2.
+- *"docker: command not found"* right after install — open a new terminal (or log out and back in).
+- *"permission denied … docker.sock"* on Linux — the `usermod` step above, then log in again.
+- *"port is already allocated"* — another program uses the port: set `APP_PORT=8080`
+  (or `HTTPS_PORT` / `HTTP_PORT`) in `.env` and run the `up` command again.
+- Corporate proxy — *Docker Desktop → Settings → Resources → Proxies*.
+
+</details>
+
 ```bash
 git clone https://github.com/soatov86/it-qurilmalar-taqsimot.git
 cd it-qurilmalar-taqsimot
@@ -255,6 +311,58 @@ Sozlamalar compose fayllari yonidagi `.env` da: `ADMIN_PASSWORD`, `APP_PORT`, `H
 `SSL_HOSTS` (sertifikatga server IP'si, masalan `SSL_HOSTS=192.168.1.10`). Haqiqiy sertifikat uchun
 `./certs` ga `server.crt` / `server.key` qo'yib, `docker-compose.https.yml` dagi izohli qatorlarni oching.
 Loglar: `docker compose logs -f`, to'xtatish: `docker compose down`.
+
+<details>
+<summary><b>Docker'ni o'rnatish</b> (ochish uchun bosing)</summary>
+
+**Windows 10/11 (64-bit) — Docker Desktop**
+
+1. Virtualizatsiya yoqilganini tekshiring: *Task Manager → Performance (Производительность) → CPU →
+   Virtualization: Enabled*. O'chiq bo'lsa, BIOS/UEFI'da Intel VT-x / AMD-V ni yoqing.
+2. WSL 2 ni o'rnating — PowerShell'ni **administrator** sifatida oching, so'ng kompyuterni qayta yoqing:
+   ```powershell
+   wsl --install
+   ```
+3. Docker Desktop'ni o'rnating — <https://docs.docker.com/desktop/setup/install/windows-install/>
+   sahifasidan yuklab oling yoki:
+   ```powershell
+   winget install -e --id Docker.DockerDesktop
+   ```
+   O'rnatishda **"Use WSL 2 instead of Hyper-V"** belgisini qoldiring. So'rasa, qayta kiring / qayta yoqing.
+4. Start menyusidan **Docker Desktop** ni ishga tushiring va *Engine running* yozuvini kuting.
+   Kompyuter yoqilganda avtomatik ishga tushishi uchun: *Settings → General → Start Docker Desktop
+   when you sign in*. Konteynerning o'zi `restart: unless-stopped` tufayli qayta ishga tushadi.
+5. Yangi terminalda tekshiring:
+   ```powershell
+   docker --version
+   docker compose version
+   ```
+
+**macOS — Docker Desktop:** <https://docs.docker.com/desktop/setup/install/mac-install/> dan
+protsessoringizga mos (Apple silicon yoki Intel) versiyani yuklab oling (yoki `brew install --cask docker`),
+*Applications* ga ko'chiring, ishga tushiring va *Engine running* ni kuting.
+
+**Linux (Ubuntu, Debian, Fedora, …) — Docker Engine** (serverda Docker Desktop kerak emas):
+
+```bash
+curl -fsSL https://get.docker.com | sudo sh     # rasmiy o'rnatish skripti
+sudo usermod -aG docker $USER                   # sudo'siz ishlatish (chiqib, qayta kiring)
+sudo systemctl enable --now docker              # hozir va har yoqilganda ishga tushadi
+docker compose version
+```
+
+Har bir distributiv uchun batafsil: <https://docs.docker.com/engine/install/>.
+
+**Ko'p uchraydigan muammolar**
+
+- *"WSL 2 installation is incomplete"* / *"Virtualization support not detected"* — 1–2-qadamlarni takrorlang.
+- O'rnatgandan keyin *"docker: command not found"* — yangi terminal oching (yoki qayta kiring).
+- Linux'da *"permission denied … docker.sock"* — yuqoridagi `usermod` buyrug'i, so'ng qayta kiring.
+- *"port is already allocated"* — port band: `.env` da `APP_PORT=8080` (yoki `HTTPS_PORT` / `HTTP_PORT`)
+  bering va `up` buyrug'ini qayta ishga tushiring.
+- Korporativ proksi — *Docker Desktop → Settings → Resources → Proxies*.
+
+</details>
 
 **Sozlamalar:** `.env.example` ni `.env` ga nusxalab tahrirlang (port, HTTPS, admin paroli, baza yo'li).
 
