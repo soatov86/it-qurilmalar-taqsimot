@@ -20,6 +20,10 @@ env/
 *.sqlite
 *.sqlite3
 
+# Zaxira nusxalar (DATA_DIR/backups) — ichida barcha ma'lumotlar bor
+backups/
+*.json.gz
+
 # Server jarayoni (start_server.py / stop_server.py)
 *.pid
 

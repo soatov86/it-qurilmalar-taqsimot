@@ -48,6 +48,18 @@ def _load_or_create_secret() -> str:
 
 
 SECRET_KEY = _load_or_create_secret()
+
+
+def rotate_secret() -> None:
+    """Yangi sessiya kaliti — barcha ochiq sessiyalar bekor bo'ladi (masalan, baza zaxiradan tiklanganda:
+    foydalanuvchi ID lari o'zgargan bo'lishi mumkin)."""
+    global SECRET_KEY
+    SECRET_KEY = secrets.token_hex(32)
+    try:
+        with open(_SECRET_FILE, "w", encoding="utf-8") as f:
+            f.write(SECRET_KEY)
+    except OSError:
+        pass
 SESSION_NAME = "it_hisobot_session"
 SESSION_MAX_AGE = 8 * 60 * 60  # 8 soat
 

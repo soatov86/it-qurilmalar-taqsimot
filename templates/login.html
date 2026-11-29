@@ -9,6 +9,8 @@
 
         {% if error %}
         <div class="alert alert-error">{{ _(error) }}</div>
+        {% elif info %}
+        <div class="alert alert-success">{{ _(info) }}</div>
         {% endif %}
 
         <form method="post" action="/login" class="login-form">

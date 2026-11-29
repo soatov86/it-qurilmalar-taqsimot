@@ -10,6 +10,9 @@
         {% if perms.tarix.view %}
         <a href="/taqsimot/tarix?q={{ q.inventar_raqami }}" class="btn btn-info">{{ icon('history') }}{{ _("To'liq tarix") }}</a>
         {% endif %}
+        {% if user.role == 'admin' %}
+        <a href="/admin/audit?obyekt=qurilma&oid={{ q.id }}" class="btn btn-secondary">{{ icon('activity') }}{{ _("O'zgarishlar jurnali") }}</a>
+        {% endif %}
     </div>
 </div>
 

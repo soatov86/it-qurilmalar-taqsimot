@@ -1,0 +1,53 @@
+{% extends "base.html" %}
+{% block title %}{{ _("Audit jurnali") }} - {{ _("IT Qurilmalar Taqsimot Tizimi") }}{% endblock %}
+{% block footer %}{% endblock %}
+{% block content %}
+<div class="page-header">
+    <h1 class="page-title">{{ _("Audit jurnali") }}</h1>
+    <div class="header-actions">
+        <a href="/admin" class="btn btn-secondary">{{ icon('arrow-left') }}{{ _("Admin panel") }}</a>
+        <a href="/admin/audit/excel" data-export="1" class="btn btn-info" title="{{ _('Excelga eksport qilish') }}">{{ icon('download') }}{{ _("Excelga eksport") }}</a>
+    </div>
+</div>
+
+<p class="page-hint">{{ _("Kim, qachon va nimani o'zgartirgani: eski va yangi qiymatlar bilan. Jurnalni hech kim (admin ham) tizim orqali tahrirlay olmaydi.") }}</p>
+
+{% if tanlangan %}
+<div class="filter-chip">{{ icon('activity') }}{{ _("Faqat:") }} <strong>{{ tanlangan }}</strong> <a href="/admin/audit" class="chip-x" title="{{ _('Hammasini ko\'rsatish') }}" aria-label="{{ _('Hammasini ko\'rsatish') }}">{{ icon('x') }}</a></div>
+{% endif %}
+
+<div class="card">
+    <table class="table table-data audit-table" id="table-audit" data-server="1" data-total="{{ pg.total }}" data-page="{{ pg.page }}" data-per="{{ pg.per }}">
+        <thead>
+            <tr>
+                <th><span class="col-name">{{ _("Vaqt") }}</span><input type="text" class="col-filter" placeholder="{{ _('Filtr') }}" autocomplete="off"></th>
+                <th><span class="col-name">{{ _("Foydalanuvchi") }}</span><input type="text" class="col-filter" placeholder="{{ _('Filtr') }}" autocomplete="off"></th>
+                <th><span class="col-name">{{ _("IP manzil") }}</span><input type="text" class="col-filter" placeholder="{{ _('Filtr') }}" autocomplete="off"></th>
+                <th><span class="col-name">{{ _("Amal") }}</span><input type="text" class="col-filter" placeholder="{{ _('Filtr') }}" autocomplete="off"></th>
+                <th><span class="col-name">{{ _("Obyekt") }}</span><input type="text" class="col-filter" placeholder="{{ _('Filtr') }}" autocomplete="off"></th>
+                <th><span class="col-name">{{ _("Nomi") }}</span><input type="text" class="col-filter" placeholder="{{ _('Filtr') }}" autocomplete="off"></th>
+                <th><span class="col-name">{{ _("O'zgarishlar") }}</span><input type="text" class="col-filter" placeholder="{{ _('Filtr') }}" autocomplete="off"></th>
+            </tr>
+        </thead>
+        <tbody>
+            {% for r in rows %}{% set y = r.y %}
+            <tr>
+                <td class="nowrap">{{ y.vaqt|vaqt }}</td>
+                <td>{{ y.user_login or _("Tizim") }}</td>
+                <td>{{ y.ip or '—' }}</td>
+                <td><span class="audit-amal audit-{{ y.amal }}">{{ _(amal_labels.get(y.amal, y.amal)) }}</span></td>
+                <td>{% if y.obyekt_id and y.obyekt in ('qurilma', 'xodim', 'foydalanuvchi', 'maydon') %}<a href="/admin/audit?obyekt={{ y.obyekt }}&oid={{ y.obyekt_id }}" title="{{ _('Shu obyekt tarixi') }}">{{ _(obyekt_labels.get(y.obyekt, y.obyekt)) }}</a>{% else %}{{ _(obyekt_labels.get(y.obyekt, y.obyekt)) }}{% endif %}</td>
+                <td class="audit-nomi">{% if y.obyekt == 'qurilma' and y.obyekt_id %}<a href="/q/{{ y.obyekt_id }}">{{ y.nomi or '—' }}</a>{% else %}{{ _(y.nomi) if y.nomi else '—' }}{% endif %}</td>
+                <td class="audit-changes">
+                    {% for f, a, b in r.changes %}
+                    <div class="ch">{% if f %}<span class="ch-f">{{ f }}:</span> {% endif %}{% if y.amal in ('qoshish', 'berish', 'tarix_qoshish', 'hisobdan_chiqarish', 'tiklash') and a == '—' %}<span class="ch-new">{{ b }}</span>{% elif b == '—' and y.amal in ('ochirish', 'tarix_ochirish') %}<span class="ch-old">{{ a }}</span>{% else %}<span class="ch-old">{{ a }}</span> → <span class="ch-new">{{ b }}</span>{% endif %}</div>
+                    {% else %}—{% endfor %}
+                </td>
+            </tr>
+            {% else %}
+            <tr><td colspan="7" class="empty-text">{{ _("Hech narsa topilmadi") if pg.filters else _("Hozircha yozuvlar yo'q") }}</td></tr>
+            {% endfor %}
+        </tbody>
+    </table>
+</div>
+{% endblock %}

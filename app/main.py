@@ -14,7 +14,8 @@ import logging
 import os
 import re
 
-from . import crud, excel_io, models, schemas
+from . import audit, backup, crud, excel_io, models, schemas
+from . import auth as auth_mod
 from .auth import (
     clear_session,
     create_session,
@@ -231,7 +232,9 @@ def init_admin():
 @asynccontextmanager
 async def lifespan(app: FastAPI):
     init_admin()
+    backup.start_scheduler()
     yield
+    backup.stop_scheduler()
 
 
 app = FastAPI(title="IT Qurilmalar Taqsimot Tizimi", lifespan=lifespan)
@@ -243,6 +246,18 @@ templates.env.filters["sana"] = lambda d: d.strftime("%d.%m.%Y") if d else "—"
 templates.env.filters["vaqt"] = lambda d: d.strftime("%d.%m.%Y %H:%M:%S") if d else "—"
 templates.env.filters["sana_iso"] = lambda d: d.isoformat() if d else ""
 templates.env.filters["datetime_local"] = lambda d: d.strftime("%Y-%m-%dT%H:%M:%S") if d else ""
+
+
+def _hajm(n) -> str:
+    """Fayl hajmi: 1.2 MB, 340 KB."""
+    n = float(n or 0)
+    for unit in ("B", "KB", "MB", "GB"):
+        if n < 1024 or unit == "GB":
+            return f"{n:.0f} {unit}" if unit in ("B", "KB") else f"{n:.1f} {unit}"
+        n /= 1024
+
+
+templates.env.filters["hajm"] = _hajm
 
 
 def _operator_label(record):
@@ -321,7 +336,12 @@ def current_user(request: Request, db: Session):
     user = crud.get_user_by_id(db, user_id)
     if user is None or user.is_active is False:
         return None
+    audit.set_actor(db, user, _client_ip(request))
     return user
+
+
+def _client_ip(request: Request) -> str | None:
+    return request.client.host if request.client else None
 
 
 def require_perm(request: Request, db: Session, page: str, action: str) -> models.User:
@@ -430,11 +450,14 @@ def _safe_next(next_url: str | None) -> str | None:
 
 
 @app.get("/login", response_class=HTMLResponse)
-def login_page(request: Request, error: str = None, next: str = None, db: Session = Depends(get_db)):
+def login_page(request: Request, error: str = None, next: str = None, restored: str = None,
+               db: Session = Depends(get_db)):
     user = current_user(request, db)
     if user is not None:
         return redirect(_safe_next(next) or first_allowed_page(db, user), status_code=302)
-    return templates.TemplateResponse(request, "login.html", context(request, error=error, next=_safe_next(next)))
+    info = "Baza zaxira nusxadan tiklandi. Qaytadan tizimga kiring." if restored else None
+    return templates.TemplateResponse(request, "login.html",
+                                      context(request, error=error, info=info, next=_safe_next(next)))
 
 
 def _authenticate(db: Session, login: str, password: str):
@@ -520,11 +543,15 @@ def login_submit(
         )
     if user is None:
         record_failed_login(ip)
+        audit.log_commit(db, "kirish_xato", "foydalanuvchi", None, (login or "").strip()[:50],
+                         actor=(None, (login or "").strip()[:50], ip))
         return templates.TemplateResponse(
             request, "login.html", context(request, error="Login yoki parol noto'g'ri", next=nxt), status_code=401
         )
     # O'chirilgan (bloklangan) foydalanuvchi kira olmaydi
     if user.is_active is False:
+        audit.log_commit(db, "kirish_xato", "foydalanuvchi", user.id, user.login,
+                         {"is_active": [None, False]}, actor=(user.id, user.login, ip))
         return templates.TemplateResponse(
             request, "login.html",
             context(request, error="Hisobingiz o'chirilgan. Administratorga murojaat qiling.", next=nxt),
@@ -535,13 +562,18 @@ def login_submit(
         user.password_hash = hash_password(password)
         db.commit()
     reset_failed_logins(ip)
+    audit.set_actor(db, user, ip)
+    audit.log_commit(db, "kirish", "foydalanuvchi", user.id, user.login)
     request.response = RedirectResponse(nxt or first_allowed_page(db, user), status_code=302)
     create_session(request, user.id)
     return request.response
 
 
 @app.post("/logout")
-def logout(request: Request):
+def logout(request: Request, db: Session = Depends(get_db)):
+    user = current_user(request, db)
+    if user is not None:
+        audit.log_commit(db, "chiqish", "foydalanuvchi", user.id, user.login)
     request.response = RedirectResponse("/login", status_code=302)
     clear_session(request)
     return request.response
@@ -1510,6 +1542,9 @@ def admin_turi_rename(request: Request, eski: str = Form(...), yangi: str = Form
     if len(yangi) > 50:
         return redirect("/admin/sozlamalar?msg=Nom juda uzun (ko'pi bilan 50 belgi)&kind=error#turlar")
     n = crud.qurilma_turini_ozgartirish(db, eski, yangi)
+    if n:
+        audit.log_commit(db, "ozgartirish", "qurilma_turi", None, f"{eski} → {yangi}",
+                         {"nomi": [eski, yangi], "soni": [None, n]})
     from urllib.parse import quote
     return redirect("/admin/sozlamalar?msg=" + quote(f"Turi o'zgartirildi: {n} ta qurilma", safe="") + "#turlar")
 
@@ -1688,7 +1723,11 @@ def _import_response(request: Request, db: Session, base: str, run):
 
     _ = make_translator(get_lang(request))
     try:
-        msg = run(_)
+        with audit.suppressed(db):
+            msg = run(_)
+        obyekt = {"/xodimlar": "xodim", "/admin": "foydalanuvchi"}.get(base, "qurilma")
+        nomi = {"/taqsimot/tarix": "Qurilmalar tarixi"}.get(base)
+        audit.log_commit(db, "import", obyekt, None, nomi or msg.split("\n")[0], {"natija": [None, msg[:500]]})
         return redirect(f"{base}?msg={quote(msg, safe='')}")
     except excel_io.ImportFailed as e:
         db.rollback()
@@ -2290,6 +2329,8 @@ def admin_database_sql_post(
                 columns = None
                 rows = []
                 affected = result.rowcount
+        if columns is None:
+            audit.log_commit(db, "sql", "baza", None, sql[:300], {"qatorlar": [None, affected]})
     except Exception as e:
         return templates.TemplateResponse(
             request, "admin_database_sql.html",
@@ -2356,7 +2397,14 @@ async def admin_database_update(request: Request, table: str, row_id: int, db: S
             continue
         values[c.name] = _parse_db_value(form.get(c.name, ""), col_types[c.name])
     try:
+        old = db.execute(select(t).where(t.c[pk_col] == row_id)).mappings().first() or {}
+        changes = {k: [audit._jv(old.get(k)), audit._jv(v)] for k, v in values.items()
+                   if old.get(k) != v and not (k == "password_hash")}
+        if "password_hash" in values and old.get("password_hash") != values["password_hash"]:
+            changes["parol"] = ["•••", "•••"]
         db.execute(update(t).where(t.c[pk_col] == row_id).values(**values))
+        if changes:
+            audit.log(db, "ozgartirish", "baza", row_id, f"{table} #{row_id}", changes)
         db.commit()
     except Exception:
         db.rollback()
@@ -2383,10 +2431,203 @@ def admin_database_delete(request: Request, table: str, row_id: int, db: Session
             db.execute(delete(models.Taqsimot).where(models.Taqsimot.xodim_id == row_id))
         elif table == "qurilmalar":
             db.execute(delete(models.Taqsimot).where(models.Taqsimot.qurilma_id == row_id))
+        old = db.execute(select(t).where(t.c[pk_col] == row_id)).mappings().first() or {}
         db.execute(delete(t).where(t.c[pk_col] == row_id))
+        audit.log(db, "ochirish", "baza", row_id, f"{table} #{row_id}",
+                  {k: [audit._jv(v), None] for k, v in old.items() if v is not None and k != "password_hash"})
         db.commit()
     except Exception:
         db.rollback()
         return redirect(f"/admin/database/table/{table}?msg=Xatolik: qator o'chirilmadi (bog'liq ma'lumotlar bor)&kind=error")
     return redirect(f"/admin/database/table/{table}?msg=Qator o'chirildi")
 
+
+
+# ---------- Admin: Zaxira nusxalar ----------
+def _zaxira_redirect(msg: str, kind: str = "", anchor: str = "") -> RedirectResponse:
+    from urllib.parse import quote
+    return redirect("/admin/zaxira?msg=" + quote(msg, safe="") + (f"&kind={kind}" if kind else "") + anchor)
+
+
+def _zaxira_err(request: Request, e: Exception) -> RedirectResponse:
+    _ = make_translator(get_lang(request))
+    if isinstance(e, backup.BackupError):
+        return _zaxira_redirect(_(e.key, *e.args_), "error")
+    logging.getLogger("it_hisobot.backup").exception("Zaxira xatosi")
+    return _zaxira_redirect(_("Xatolik: {0}", str(e)[:300]), "error")
+
+
+@app.get("/admin/zaxira", response_class=HTMLResponse)
+def admin_zaxira(request: Request, db: Session = Depends(get_db)):
+    require_admin(request, db)
+    return templates.TemplateResponse(
+        request, "admin_zaxira.html",
+        context(request, zaxiralar=backup.list_backups(), soz=crud.get_sozlamalar(db), papka=backup.BACKUP_DIR,
+                db_label=database_label(), max_mb=backup.MAX_UPLOAD // (1024 * 1024),
+                msg=request.query_params.get("msg")),
+    )
+
+
+@app.post("/admin/zaxira/create")
+def admin_zaxira_create(request: Request, db: Session = Depends(get_db)):
+    require_admin(request, db)
+    db.rollback()
+    try:
+        z = backup.create_backup("manual")
+    except Exception as e:  # noqa: BLE001
+        return _zaxira_err(request, e)
+    audit.log_commit(db, "zaxira", "zaxira", None, z.name, {"fayl": [None, z.name]})
+    _ = make_translator(get_lang(request))
+    return _zaxira_redirect(_("Zaxira nusxa olindi: {0}", z.name))
+
+
+@app.get("/admin/zaxira/{name}/download")
+def admin_zaxira_download(request: Request, name: str, db: Session = Depends(get_db)):
+    from fastapi.responses import FileResponse
+
+    require_admin(request, db)
+    try:
+        path = backup.path_of(name)
+    except backup.BackupError as e:
+        return _zaxira_err(request, e)
+    audit.log_commit(db, "zaxira_yuklash", "zaxira", None, name)
+    return FileResponse(path, media_type="application/gzip", filename=name)
+
+
+@app.post("/admin/zaxira/{name}/delete")
+def admin_zaxira_delete(request: Request, name: str, db: Session = Depends(get_db)):
+    require_admin(request, db)
+    try:
+        backup.delete_backup(name)
+    except Exception as e:  # noqa: BLE001
+        return _zaxira_err(request, e)
+    audit.log_commit(db, "zaxira_ochirish", "zaxira", None, name)
+    return _zaxira_redirect("Zaxira nusxa o'chirildi")
+
+
+def _restore_and_logout(request: Request, db: Session, data: dict, label: str):
+    """Tiklash: joriy holat zaxirasi -> tiklash -> audit -> barcha sessiyalar bekor (qayta kirish)."""
+    admin = current_user(request, db)
+    actor = (admin.id, admin.login, _client_ip(request))
+    db.rollback()  # ochiq tranzaksiya tiklashga xalaqit bermasin
+    pre = backup.restore(data)
+    counts = backup.summary(data)
+    audit.log_commit(db, "zaxira_tiklash", "baza", None, label,
+                     {"fayl": [None, label], "zaxira_oldin": [None, pre.name],
+                      "qatorlar": [None, sum(v for k, v in counts.items() if k != backup.AUDIT_TABLE)]},
+                     actor=actor)
+    auth_mod.rotate_secret()
+    resp = RedirectResponse("/login?restored=1", status_code=302)
+    request.response = resp
+    clear_session(request)
+    return resp
+
+
+@app.post("/admin/zaxira/{name}/restore")
+def admin_zaxira_restore(request: Request, name: str, tasdiq: str = Form(""), db: Session = Depends(get_db)):
+    require_admin(request, db)
+    if tasdiq != "1":
+        return _zaxira_redirect("Tiklashni tasdiqlang", "error")
+    try:
+        data = backup.read_backup(backup.path_of(name))
+        return _restore_and_logout(request, db, data, name)
+    except Exception as e:  # noqa: BLE001
+        return _zaxira_err(request, e)
+
+
+@app.post("/admin/zaxira/upload")
+def admin_zaxira_upload(request: Request, fayl: UploadFile = File(None), tasdiq: str = Form(""),
+                        db: Session = Depends(get_db)):
+    require_admin(request, db)
+    if tasdiq != "1":
+        return _zaxira_redirect("Tiklashni tasdiqlang", "error", "#yuklash")
+    if fayl is None or not fayl.filename:
+        return _zaxira_redirect("Fayl tanlanmagan", "error", "#yuklash")
+    try:
+        raw = fayl.file.read(backup.MAX_UPLOAD + 1)
+        data = backup.upload_to_data(raw)
+        return _restore_and_logout(request, db, data, os.path.basename(fayl.filename)[:200])
+    except Exception as e:  # noqa: BLE001
+        return _zaxira_err(request, e)
+
+
+@app.post("/admin/zaxira/sozlamalar")
+async def admin_zaxira_sozlamalar(request: Request, db: Session = Depends(get_db)):
+    require_admin(request, db)
+    form = await request.form()
+
+    def num(key, lo, hi, default):
+        try:
+            return str(min(max(int(form.get(key, default)), lo), hi))
+        except (TypeError, ValueError):
+            return str(default)
+
+    crud.set_sozlamalar(db, {
+        "zaxira_avto": "1" if form.get("zaxira_avto") == "1" else "",
+        "zaxira_soat": num("zaxira_soat", 0, 23, 2),
+        "zaxira_saqlash": num("zaxira_saqlash", 1, 1000, 14),
+        "audit_saqlash_kun": num("audit_saqlash_kun", 0, 100000, 0),
+    })
+    backup.wake()
+    return _zaxira_redirect("Sozlamalar saqlandi", anchor="#avto")
+
+
+# ---------- Admin: Audit jurnali ----------
+def _audit_query(db: Session, request: Request, translate):
+    A = models.AuditYozuv
+    query = db.query(A).order_by(A.vaqt.desc(), A.id.desc())
+    # Bitta obyekt tarixi: ?obyekt=qurilma&oid=5
+    obyekt = request.query_params.get("obyekt")
+    oid = request.query_params.get("oid")
+    if obyekt in audit.OBYEKT_LABELS:
+        query = query.filter(A.obyekt == obyekt)
+        if oid and oid.isdigit():
+            query = query.filter(A.obyekt_id == int(oid))
+    # Ustunlar tartibi shablondagi bilan bir xil: vaqt, foydalanuvchi, IP, amal, obyekt, nomi, o'zgarishlar
+    filters = [
+        datetime_filter(A.vaqt),
+        text_filter(A.user_login),
+        text_filter(A.ip),
+        status_filter(A.amal, audit.AMAL_LABELS, translate),
+        status_filter(A.obyekt, audit.OBYEKT_LABELS, translate),
+        text_filter(A.nomi),
+        text_filter(A.ozgarishlar),
+    ]
+    return query, filters
+
+
+@app.get("/admin/audit", response_class=HTMLResponse)
+def admin_audit(request: Request, db: Session = Depends(get_db)):
+    require_admin(request, db)
+    _ = make_translator(get_lang(request))
+    query, filters = _audit_query(db, request, _)
+    pg = paginate(request, query, filters, per_default=25)
+    rows = [{"y": y, "changes": audit.changes_list(y.ozgarishlar, _)} for y in pg.items]
+    obyekt = request.query_params.get("obyekt")
+    oid = request.query_params.get("oid")
+    tanlangan = None
+    if obyekt in audit.OBYEKT_LABELS and oid and oid.isdigit():
+        first = next((r["y"] for r in rows if r["y"].nomi), None)
+        tanlangan = f"{_(audit.OBYEKT_LABELS[obyekt])}: {first.nomi if first else '#' + oid}"
+    return templates.TemplateResponse(
+        request, "admin_audit.html",
+        context(request, rows=rows, pg=pg, amal_labels=audit.AMAL_LABELS, obyekt_labels=audit.OBYEKT_LABELS,
+                tanlangan=tanlangan),
+    )
+
+
+@app.get("/admin/audit/excel")
+def admin_audit_excel(request: Request, db: Session = Depends(get_db)):
+    require_admin(request, db)
+    _ = make_translator(get_lang(request))
+    query, filters = _audit_query(db, request, _)
+    items = _apply_column_filters(request, query, filters).limit(200000).all()
+    headers = ["Vaqt", "Foydalanuvchi", "IP manzil", "Amal", "Obyekt", "Nomi", "O'zgarishlar"]
+    rows = (
+        (_fmt_vaqt(y.vaqt), y.user_login or _("Tizim"), y.ip or "", _(audit.AMAL_LABELS.get(y.amal, y.amal)),
+         _(audit.OBYEKT_LABELS.get(y.obyekt, y.obyekt)), y.nomi or "",
+         "; ".join(f"{f}: {a} → {b}" if f else str(b) for f, a, b in audit.changes_list(y.ozgarishlar, _)))
+        for y in items
+    )
+    data = build_xlsx(_("Audit jurnali"), [_(h) for h in headers], rows)
+    return _excel_response(data, "audit_jurnali.xlsx")

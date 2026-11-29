@@ -37,6 +37,10 @@ with full history, permissions, Excel export and a UI in **Uzbek, Russian and En
   in the device form and card, and in Excel export / import
 - **SQLite, PostgreSQL or MySQL/MariaDB** — one file out of the box, or a database server via
   `DATABASE_URL`; `copy_db.py` moves existing data; every test runs on all three in CI
+- **Backups** — one click in *Admin → Backups*, plus an automatic daily backup; download, restore from
+  the list or from an uploaded file (also across SQLite / PostgreSQL / MySQL)
+- **Audit log** — who changed what and when, field by field (old → new value), plus sign-ins,
+  imports, backups and restores; filterable, exportable to Excel, per-device history
 - **Active Directory / LDAP sign-in** — employees use their domain password; optional allowed
   group; first-time users are created without permissions; local accounts keep working
 - **Your organization** — logo (sidebar, sign-in page, acts), organization details, renaming or
@@ -241,6 +245,35 @@ docker compose -f docker-compose.yml -f docker-compose.postgres.yml up -d
 
 Set `POSTGRES_PASSWORD` in `.env` before the first start. *Admin → Database* shows which database is in use.
 
+### Backups and audit log
+
+*Admin → Backups* makes a backup with one click; the list lets you download, restore or delete it.
+Backups are gzip files (`it_zaxira_YYYYMMDD_HHMMSS_<kind>.json.gz`) in `DATA_DIR/backups`
+(or `BACKUP_DIR`). They don't depend on the database type, so a SQLite backup can be restored into
+PostgreSQL or MySQL and back. A backup holds every table and the logo, but not the session key.
+
+- **Automatic backup**: one backup every day after the chosen hour (02:00 by default). If the
+  computer is off at that time, it is made once the server starts. The newest 14 are kept (configurable);
+  manual backups are never deleted. `AUTO_BACKUP=0` turns the background job off.
+- **Restore** (from the list or an uploaded file): the current state is backed up first (`pre-restore`),
+  then every table is replaced. All users are signed out. The audit log is kept and the
+  backup's entries are merged into it.
+- Keep copies on another disk too: set `BACKUP_DIR` to another drive or network share, or download them.
+  The file contains password hashes and settings, so store it safely.
+
+*Admin → Audit log* records every change with the old and new value of each field:
+- employees and devices, including custom fields
+- issue, return and write-off
+- users and their permissions
+- settings
+- sign-ins, failed sign-ins and sign-outs
+- Excel imports, as one summary entry
+- backups, restores and SQL console changes
+
+Filter by any column or export to Excel. *Device card → Change log* shows the history of one device.
+Nobody, admins included, can edit the log through the app. Old entries can be removed automatically after N days
+(default: keep forever).
+
 ### Active Directory / LDAP sign-in
 
 Employees can sign in with their Windows (domain) username and password.
@@ -319,6 +352,7 @@ python test_maydonlar.py
 python test_ldap_unit.py
 python test_ldap.py    # LDAP_URL=... bilan — haqiqiy LDAP server sinovi
 python test_dbcompat.py
+python test_audit_zaxira.py   # oxirida: bazani zaxiradan tiklaydi va sessiyalarni bekor qiladi
 # PostgreSQL / MySQL: serverni va testlarni DATABASE_URL=... bilan ishga tushiring; test_copy_db.py — ko'chirish testi
 ```
 
@@ -357,6 +391,10 @@ qaytarib olish va hisobdan chiqarishni yurituvchi veb-ilova.
   formada, qurilma kartasida va Excel eksport / importda chiqadi
 - **SQLite, PostgreSQL yoki MySQL/MariaDB** — standart holatda bitta fayl, yoki `DATABASE_URL` orqali
   baza serveri; `copy_db.py` mavjud ma'lumotni ko'chiradi; CI'da barcha testlar uchala bazada o'tadi
+- **Zaxira nusxa** — *Admin → Zaxira nusxalar* da bir tugma bilan, hamda har kuni avtomatik; yuklab olish,
+  ro'yxatdan yoki yuklangan fayldan tiklash (SQLite / PostgreSQL / MySQL o'rtasida ham)
+- **Audit jurnali** — kim, qachon, nimani o'zgartirgani maydonma-maydon (eski → yangi qiymat), shuningdek
+  kirishlar, import, zaxira va tiklash; filtr, Excel eksport, har bir qurilma tarixi
 - **Active Directory / LDAP orqali kirish** — xodimlar domen paroli bilan kiradi; ruxsat berilgan
   guruh (ixtiyoriy); birinchi kirganlar huquqsiz yaratiladi; mahalliy hisoblar ishlayveradi
 - **Tashkilotingizga moslash** — logotip (yon panel, kirish sahifasi, dalolatnoma), tashkilot
@@ -492,6 +530,23 @@ Mavjud ma'lumotni ko'chirish (serverni to'xtatib): `python copy_db.py --to postg
 jadvallar bo'sh bazaga ko'chiriladi, qatorlar soni tekshiriladi, manba fayl o'zgarmaydi. So'ng
 `DATABASE_URL` ni yozib, serverni qayta ishga tushiring. Docker'da PostgreSQL bilan:
 `docker compose -f docker-compose.yml -f docker-compose.postgres.yml up -d` (oldin `.env` da `POSTGRES_PASSWORD`).
+
+**Zaxira nusxa va audit jurnali.** *Admin → Zaxira nusxalar* da bir tugma bilan zaxira olinadi;
+ro'yxatdan yuklab olish, tiklash va o'chirish mumkin. Fayllar `DATA_DIR/backups` (yoki `BACKUP_DIR`)
+papkasida, bazaga bog'liq bo'lmagan formatda: SQLite zaxirasini PostgreSQL yoki MySQL'ga tiklash mumkin,
+teskarisi ham.
+- **Avtomatik zaxira:** har kuni belgilangan soatdan keyin bittadan, standart soat 02:00. Kompyuter o'sha
+  paytda o'chiq bo'lsa, server ishga tushgach olinadi. Oxirgi 14 tasi saqlanadi, qo'lda olinganlari
+  o'chirilmaydi.
+- **Tiklash:** avval joriy holatning zaxirasi olinadi, keyin barcha jadvallar almashtiriladi va hamma
+  tizimdan chiqariladi. Audit jurnali saqlanib qoladi.
+- **Nusxalarni boshqa joyda ham saqlang:** `BACKUP_DIR` bilan boshqa disk yoki tarmoq papkasini bering.
+  Faylda parol xeshlari bor, shuning uchun uni xavfsiz joyda saqlang.
+
+*Admin → Audit jurnali* har bir o'zgarishni maydonma-maydon, eski va yangi qiymati bilan yozadi:
+xodim, qurilma, berish/qaytarish, foydalanuvchi va huquqlar, sozlamalar, kirishlar, import, zaxira va
+tiklash. Jurnal filtrlanadi va Excelga eksport qilinadi. *Qurilma kartasi → O'zgarishlar jurnali* bitta
+qurilma tarixini ko'rsatadi.
 
 **Active Directory / LDAP orqali kirish:** *Admin → Sozlamalar → Active Directory / LDAP* da
 server (`ldaps://dc1.example.local`), domen (`example.local`) va ixtiyoriy ruxsat berilgan guruh (DN)

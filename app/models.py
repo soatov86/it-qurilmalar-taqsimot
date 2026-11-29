@@ -246,11 +246,42 @@ SOZLAMA_DEFAULTS = {
     "ldap_starttls": "",         # "1" — ldap:// ulanishda StartTLS
     "ldap_sert_tekshir": "1",    # "1" — server sertifikatini tekshirish
     "ldap_avto": "1",            # "1" — birinchi kirganda foydalanuvchini avtomatik yaratish (huquqsiz)
+    # ---- Zaxira nusxa va audit ----
+    "zaxira_avto": "1",          # "1" — har kuni avtomatik zaxira nusxa
+    "zaxira_soat": "2",          # shu soatdan keyin (0-23); server o'chiq bo'lsa — yoqilgandan keyin
+    "zaxira_saqlash": "14",      # nechta avtomatik zaxira saqlanadi (eskilari o'chiriladi)
+    "audit_saqlash_kun": "0",    # audit jurnali necha kun saqlanadi (0 — cheksiz)
 }
 
 # Tashkilot sozlamalari formasi saqlaydigan kalitlar (logo va LDAP — alohida formalarda)
 ORG_SOZLAMALAR = ["org_nomi", "org_bolim", "shahar", "topshiruvchi_lavozim", "topshiruvchi_fio", "tizim_manzili"]
 LDAP_SOZLAMALAR = [k for k in SOZLAMA_DEFAULTS if k.startswith("ldap_")]
+ZAXIRA_SOZLAMALAR = ["zaxira_avto", "zaxira_soat", "zaxira_saqlash", "audit_saqlash_kun"]
+
+
+class AuditYozuv(Base):
+    """Audit jurnali: kim, qachon, nimani o'zgartirgan.
+
+    Foydalanuvchiga FK yo'q — foydalanuvchi o'chirilsa ham (yoki baza tiklansa ham) yozuv o'zgarmaydi;
+    login yozuv paytidagi holatida saqlanadi. ozgarishlar — JSON: {"maydon": [eski, yangi], ...}.
+    """
+
+    __tablename__ = "audit_jurnali"
+    __table_args__ = (
+        Index("ix_audit_vaqt", "vaqt", "id"),
+        Index("ix_audit_obyekt", "obyekt", "obyekt_id"),
+    )
+
+    id = Column(Integer, primary_key=True)
+    vaqt = Column(DateTime, nullable=False)
+    user_id = Column(Integer, nullable=True)
+    user_login = Column(String(50), nullable=True)
+    ip = Column(String(45), nullable=True)
+    amal = Column(String(30), nullable=False, index=True)
+    obyekt = Column(String(30), nullable=False)
+    obyekt_id = Column(Integer, nullable=True)
+    nomi = Column(String(300), nullable=True)
+    ozgarishlar = Column(Text, nullable=True)
 
 
 class Taqsimot(Base):

@@ -71,6 +71,9 @@ jobs:
       - name: Database compatibility tests
         run: python test_dbcompat.py
 
+      - name: Audit log & backup / restore tests
+        run: python test_audit_zaxira.py
+
       - name: Server log
         if: always()
         run: cat server.log
@@ -135,6 +138,7 @@ jobs:
           python test_maydonlar.py
           python test_ldap.py
           python test_dbcompat.py
+          python test_audit_zaxira.py
 
       - name: Copy SQLite -> ${{ matrix.db }} (copy_db.py)
         run: |

@@ -1,0 +1,123 @@
+{% extends "base.html" %}
+{% block title %}{{ _("Zaxira nusxalar") }} - {{ _("IT Qurilmalar Taqsimot Tizimi") }}{% endblock %}
+{% block content %}
+<div class="page-header">
+    <h1 class="page-title">{{ _("Zaxira nusxalar") }} <small class="db-label">{{ db_label }}</small></h1>
+    <div class="header-actions">
+        <a href="/admin" class="btn btn-secondary">{{ icon('arrow-left') }}{{ _("Admin panel") }}</a>
+        <form method="post" action="/admin/zaxira/create" class="inline-form">
+            <button type="submit" class="btn btn-primary">{{ icon('archive') }}{{ _("Hozir zaxira olish") }}</button>
+        </form>
+    </div>
+</div>
+
+{% if msg %}
+<div class="alert {{ 'alert-error' if request.query_params.get('kind') == 'error' else 'alert-success' }}">{{ _(msg) }}</div>
+{% endif %}
+
+<div class="card">
+    <div class="card-head">
+        <h2>{{ _("Saqlangan zaxiralar") }}</h2>
+        <small>{{ _("Papka:") }} <code>{{ papka }}</code></small>
+    </div>
+    <div class="table-wrapper">
+    <table class="table table-sm" id="zaxira-list">
+        <thead>
+            <tr>
+                <th>{{ _("Sana") }}</th>
+                <th>{{ _("Turi") }}</th>
+                <th>{{ _("Hajmi") }}</th>
+                <th>{{ _("Fayl") }}</th>
+                <th>{{ _("Amallar") }}</th>
+            </tr>
+        </thead>
+        <tbody>
+            {% for z in zaxiralar %}
+            <tr>
+                <td>{{ z.created|vaqt }}</td>
+                <td><span class="badge {{ 'badge-user' if z.kind == 'auto' else ('badge-admin' if z.kind == 'pre-restore' else 'badge-band') }}">{{ _(z.kind_label) }}</span></td>
+                <td>{{ z.size|hajm }}</td>
+                <td><code>{{ z.name }}</code></td>
+                <td class="actions-cell">
+                    <a class="btn btn-sm btn-info" href="/admin/zaxira/{{ z.name }}/download" title="{{ _('Yuklab olish') }}" aria-label="{{ _('Yuklab olish') }}">{{ icon('download') }}</a>
+                    <form method="post" action="/admin/zaxira/{{ z.name }}/restore" class="inline-form" data-sana="{{ z.created|vaqt }}" onsubmit="return confirmRestore(this)">
+                        <input type="hidden" name="tasdiq" value="1">
+                        <button type="submit" class="btn btn-sm btn-warning" title="{{ _('Shu zaxiradan tiklash') }}" aria-label="{{ _('Shu zaxiradan tiklash') }}">{{ icon('rotate') }}</button>
+                    </form>
+                    <form method="post" action="/admin/zaxira/{{ z.name }}/delete" class="inline-form" onsubmit="return confirm(t('Zaxira nusxani o\'chirishni tasdiqlaysizmi?'))">
+                        <button type="submit" class="btn btn-sm btn-danger" title="{{ _("O'chirish") }}" aria-label="{{ _("O'chirish") }}">{{ icon('trash') }}</button>
+                    </form>
+                </td>
+            </tr>
+            {% else %}
+            <tr><td colspan="5" class="empty-text">{{ _("Hozircha zaxira nusxa yo'q") }}</td></tr>
+            {% endfor %}
+        </tbody>
+    </table>
+    </div>
+    <p class="form-hint zaxira-hint">{{ _("Zaxirada barcha ma'lumotlar bor: xodimlar, qurilmalar, tarix, foydalanuvchilar (parol xeshlari bilan), huquqlar, sozlamalar va logotip. Faylni xavfsiz joyda saqlang.") }}</p>
+</div>
+
+<div class="card settings-form" id="yuklash">
+    <div class="card-head">
+        <h2>{{ _("Fayldan tiklash") }}</h2>
+        <small>{{ _("Boshqa kompyuterda yoki boshqa bazada (SQLite, PostgreSQL, MySQL) olingan zaxirani ham tiklash mumkin.") }}</small>
+    </div>
+    <form method="post" action="/admin/zaxira/upload" enctype="multipart/form-data" class="form-grid" onsubmit="return confirmRestore(this)">
+        <div class="form-group form-full">
+            <label for="fayl">{{ _("Zaxira fayli (.json.gz)") }}</label>
+            <input type="file" id="fayl" name="fayl" accept=".gz,application/gzip" required>
+            <small class="form-hint">{{ _("Ko'pi bilan {0} MB.", max_mb) }}</small>
+        </div>
+        <div class="form-group form-full">
+            <label class="check-label"><input type="checkbox" name="tasdiq" value="1" required> {{ _("Joriy ma'lumotlar zaxiradagi bilan to'liq almashtirilishini tushunaman") }}</label>
+        </div>
+        <div class="form-actions">
+            <button type="submit" class="btn btn-warning">{{ icon('upload') }}{{ _("Yuklash va tiklash") }}</button>
+        </div>
+    </form>
+    <ul class="zaxira-notes">
+        <li>{{ _("Tiklashdan oldin joriy holatning zaxirasi avtomatik olinadi — kerak bo'lsa, unga qaytish mumkin.") }}</li>
+        <li>{{ _("Tiklangandan so'ng barcha foydalanuvchilar tizimdan chiqariladi va qaytadan kirishi kerak.") }}</li>
+        <li>{{ _("Audit jurnali o'chirilmaydi: zaxiradagi yozuvlar joriy jurnalga qo'shiladi.") }}</li>
+    </ul>
+</div>
+
+<div class="card settings-form" id="avto">
+    <div class="card-head"><h2>{{ _("Avtomatik zaxira") }}</h2><small>{{ _("Server ishlab turgan bo'lsa, har kuni belgilangan soatdan keyin bitta zaxira olinadi. Kompyuter o'sha soatda o'chiq bo'lsa — yoqilgandan keyin olinadi.") }}</small></div>
+    <form method="post" action="/admin/zaxira/sozlamalar" class="form-grid">
+        <div class="form-group form-group-section">
+            <label class="check-label"><input type="checkbox" name="zaxira_avto" value="1" {{ 'checked' if soz.zaxira_avto == '1' }}> {{ _("Har kuni avtomatik zaxira olish") }}</label>
+        </div>
+        <div class="form-group">
+            <label for="zaxira_soat">{{ _("Soat") }}</label>
+            <select id="zaxira_soat" name="zaxira_soat">
+                {% for h in range(24) %}<option value="{{ h }}" {{ 'selected' if soz.zaxira_soat == h|string }}>{{ '%02d:00'|format(h) }}</option>{% endfor %}
+            </select>
+        </div>
+        <div class="form-group">
+            <label for="zaxira_saqlash">{{ _("Nechta avtomatik zaxira saqlansin") }}</label>
+            <input type="number" id="zaxira_saqlash" name="zaxira_saqlash" min="1" max="1000" value="{{ soz.zaxira_saqlash }}">
+            <small class="form-hint">{{ _("Eskilari o'chiriladi. Qo'lda olingan zaxiralar o'chirilmaydi.") }}</small>
+        </div>
+        <div class="form-group">
+            <label for="audit_saqlash_kun">{{ _("Audit jurnali saqlanadigan muddat (kun)") }}</label>
+            <input type="number" id="audit_saqlash_kun" name="audit_saqlash_kun" min="0" max="100000" value="{{ soz.audit_saqlash_kun }}">
+            <small class="form-hint">{{ _("0 — cheksiz (hech narsa o'chirilmaydi).") }}</small>
+        </div>
+        <div class="form-actions">
+            <button type="submit" class="btn btn-primary">{{ icon('save') }}{{ _("Saqlash") }}</button>
+        </div>
+    </form>
+</div>
+
+<script>
+function confirmRestore(form) {
+    var sana = form.dataset.sana;
+    var msg = sana
+        ? t("Baza {0} holatiga qaytariladi. Hozirgi ma'lumotlar almashtiriladi (oldin ularning zaxirasi olinadi). Davom etasizmi?", sana)
+        : t("Baza tanlangan fayldagi holatga qaytariladi. Hozirgi ma'lumotlar almashtiriladi (oldin ularning zaxirasi olinadi). Davom etasizmi?");
+    return confirm(msg);
+}
+</script>
+{% endblock %}
