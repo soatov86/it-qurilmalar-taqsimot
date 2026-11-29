@@ -436,6 +436,98 @@ _T = {
     "Qator o'chirildi": ("Строка удалена", "Row deleted"),
     "Xatolik: qator saqlanmadi (qiymatlarni tekshiring)": ("Ошибка: строка не сохранена (проверьте значения)", "Error: row not saved (check the values)"),
     "Xatolik: qator o'chirilmadi (bog'liq ma'lumotlar bor)": ("Ошибка: строка не удалена (есть связанные данные)", "Error: row not deleted (related data exists)"),
+
+    # ---------- Dalolatnoma ----------
+    "Dalolatnoma": ("Акт", "Handover act"),
+    "Qabul qilish-topshirish dalolatnomasini chop etasizmi?": ("Распечатать акт приёма-передачи?", "Print the handover act?"),
+    "Xodimdagi qurilmalar dalolatnomasi": ("Акт на все устройства сотрудника", "Act for all devices held by the employee"),
+    "Bu yozuvga xodim biriktirilmagan — dalolatnoma tuzilmaydi": ("К этой записи не привязан сотрудник — акт не составляется", "No employee is linked to this record — no act can be made"),
+    "Bu xodimda hozir qurilma yo'q": ("У сотрудника сейчас нет устройств", "This employee currently has no devices"),
+    "Chop etish / PDF": ("Печать / PDF", "Print / PDF"),
+    "Topshirish (berish)": ("Передача (выдача)", "Handover (issue)"),
+    "Qabul qilish (qaytarish)": ("Приём (возврат)", "Acceptance (return)"),
+    "Orqaga": ("Назад", "Back"),
+    "Chop etishdan oldin matnni bosib tahrirlash mumkin. PDF uchun: Chop etish → \"PDF sifatida saqlash\".": (
+        "Перед печатью текст можно изменить, нажав на него. Для PDF: Печать → «Сохранить как PDF».",
+        "You can click the text to edit it before printing. For PDF: Print → \"Save as PDF\"."),
+    "Qurilmalarni qabul qilish-topshirish dalolatnomasi": ("Акт приёма-передачи устройств", "Equipment handover act"),
+    "IT xizmati": ("IT-служба", "IT department"),
+    "tabel № {0}": ("таб. № {0}", "employee ID {0}"),
+    "Ushbu dalolatnoma {0} quyida ko'rsatilgan qurilmalarni xodim {1} ga foydalanish uchun topshirgani va xodim ularni qabul qilib olgani haqida tuzildi.": (
+        "Настоящий акт составлен о том, что {0} передал(а) сотруднику {1} в пользование нижеуказанные устройства, а сотрудник их принял(а).",
+        "This act certifies that {0} handed over the devices listed below to employee {1} for use, and the employee accepted them."),
+    "Ushbu dalolatnoma xodim {1} quyida ko'rsatilgan qurilmalarni {0} ga qaytarib topshirgani va {0} ularni qabul qilib olgani haqida tuzildi.": (
+        "Настоящий акт составлен о том, что сотрудник {1} вернул(а) нижеуказанные устройства в {0}, а {0} их принял(а).",
+        "This act certifies that employee {1} returned the devices listed below to {0}, and {0} accepted them."),
+    "Soni": ("Кол-во", "Qty"),
+    "Holati": ("Состояние", "Condition"),
+    "Soz": ("Исправно", "Working"),
+    "Jami": ("Итого", "Total"),
+    "Qurilmalar ishchi holatda, tashqi shikastlarsiz va to'liq komplektda topshirildi. Qabul qiluvchi ularni ehtiyotkorlik bilan saqlash, faqat xizmat maqsadlarida foydalanish va ishdan bo'shaganda yoki talab qilinganda qaytarib topshirish majburiyatini oladi.": (
+        "Устройства переданы в рабочем состоянии, без внешних повреждений и в полной комплектации. Получатель обязуется бережно их хранить, использовать только в служебных целях и вернуть при увольнении или по требованию.",
+        "The devices were handed over in working order, without external damage and complete. The recipient undertakes to keep them with care, use them for work purposes only and return them on leaving or on request."),
+    "Qurilmalar ko'zdan kechirildi va qabul qilib olindi; ularning holati jadvalda ko'rsatilgan.": (
+        "Устройства осмотрены и приняты; их состояние указано в таблице.",
+        "The devices were inspected and accepted; their condition is shown in the table."),
+    "Dalolatnoma ikki nusxada tuzildi, har bir tomonga bittadan.": (
+        "Акт составлен в двух экземплярах, по одному для каждой стороны.",
+        "This act is made in two copies, one for each party."),
+    "Topshirdi": ("Передал", "Handed over by"),
+    "Qabul qildi": ("Принял", "Received by"),
+    "(imzo)": ("(подпись)", "(signature)"),
+    "y.": ("г.", ""),
+
+    # ---------- QR yorliqlar va qurilma kartasi ----------
+    "QR yorliqlar": ("QR-этикетки", "QR labels"),
+    "QR yorliq": ("QR-этикетка", "QR label"),
+    "QR kod": ("QR-код", "QR code"),
+    "Filtrlangan qurilmalar uchun QR yorliqlarni chop etish": ("Печать QR-этикеток для отфильтрованных устройств", "Print QR labels for the filtered devices"),
+    "Chop etish": ("Печать", "Print"),
+    "O'lcham:": ("Размер:", "Size:"),
+    "Kichik": ("Малый", "Small"),
+    "O'rta": ("Средний", "Medium"),
+    "Katta": ("Большой", "Large"),
+    "{0} ta yorliq": ("Этикеток: {0}", "{0} labels"),
+    "Diqqat: QR kodlardagi manzil ({0}) faqat shu kompyuterda ochiladi — telefonda skanerlansa ishlamaydi.": (
+        "Внимание: адрес в QR-кодах ({0}) открывается только на этом компьютере — при сканировании телефоном он не сработает.",
+        "Warning: the address in the QR codes ({0}) only opens on this computer — scanning with a phone will not work."),
+    "Sozlamalarda tizim manzilini kiriting": ("Укажите адрес системы в настройках", "Set the system address in Settings"),
+    "Administratorga murojaat qiling.": ("Обратитесь к администратору.", "Contact the administrator."),
+    "Juda ko'p qurilma tanlandi: {0} tadan faqat birinchi {1} tasi ko'rsatildi. Filtr bilan kamaytiring.": (
+        "Выбрано слишком много устройств: из {0} показаны только первые {1}. Сузьте фильтр.",
+        "Too many devices selected: only the first {1} of {0} are shown. Narrow the filter."),
+    "Qurilma kartasi": ("Карточка устройства", "Device card"),
+    "To'liq tarix": ("Полная история", "Full history"),
+    "Hozir kimda:": ("Сейчас у:", "Currently with:"),
+    "Berilgan vaqti:": ("Выдано:", "Issued:"),
+    "So'nggi harakatlar": ("Последние действия", "Recent activity"),
+    "{0} tadan {1} tasi": ("{1} из {0}", "{1} of {0}"),
+
+    # ---------- Sozlamalar ----------
+    "Sozlamalar": ("Настройки", "Settings"),
+    "Sozlamalar saqlandi": ("Настройки сохранены", "Settings saved"),
+    "Tashkilot": ("Организация", "Organization"),
+    "Dalolatnoma va QR yorliqlarda ko'rsatiladi.": ("Отображается в актах и на QR-этикетках.", "Shown on handover acts and QR labels."),
+    "Tashkilot nomi": ("Название организации", "Organization name"),
+    "Masalan: Namuna MChJ": ("Например: ООО «Пример»", "e.g. Example LLC"),
+    "Bo'lim (IT xizmati)": ("Подразделение (IT-служба)", "Department (IT service)"),
+    "Masalan: Axborot texnologiyalari bo'limi": ("Например: Отдел информационных технологий", "e.g. Information Technology Department"),
+    "Shahar / joy": ("Город / место", "City / place"),
+    "Masalan: Toshkent sh.": ("Например: г. Ташкент", "e.g. Tashkent"),
+    "IT xizmati tomonidan imzolovchi shaxs (qurilmani topshiruvchi yoki qabul qiluvchi).": (
+        "Лицо, подписывающее акт со стороны IT-службы (передающее или принимающее устройство).",
+        "The person who signs for the IT department (hands over or receives the device)."),
+    "Lavozimi": ("Должность", "Position"),
+    "F.I.Sh.": ("Ф.И.О.", "Full name"),
+    "Masalan: IT bo'limi boshlig'i": ("Например: Начальник IT-отдела", "e.g. Head of IT"),
+    "Tizim manzili (QR kodlar uchun)": ("Адрес системы (для QR-кодов)", "System address (for QR codes)"),
+    "QR kod skanerlanganda telefonda ochiladigan manzil, masalan https://192.168.1.10. Bo'sh bo'lsa — yorliqlar chop etilgan sahifa manzili ishlatiladi.": (
+        "Адрес, который откроется на телефоне при сканировании QR-кода, например https://192.168.1.10. Если пусто — используется адрес страницы, с которой печатаются этикетки.",
+        "The address a phone opens when it scans a QR code, e.g. https://192.168.1.10. If empty, the address of the page the labels are printed from is used."),
+    "Diqqat: hozirgi manzil (localhost) faqat shu kompyuterda ochiladi — QR kodlar telefonda ishlamaydi. Server IP manzilini kiriting.": (
+        "Внимание: текущий адрес (localhost) открывается только на этом компьютере — QR-коды не будут работать на телефоне. Укажите IP-адрес сервера.",
+        "Warning: the current address (localhost) only opens on this computer — QR codes won't work on phones. Enter the server's IP address."),
+    "Tizim manzili http:// yoki https:// bilan boshlanishi kerak": ("Адрес системы должен начинаться с http:// или https://", "The system address must start with http:// or https://"),
 }
 
 # Tez qidirish uchun: til -> {uz: tarjima}

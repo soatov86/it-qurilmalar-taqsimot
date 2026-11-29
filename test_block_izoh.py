@@ -59,7 +59,7 @@ r = admin.post(BASE + f"/admin/users/{uid}/toggle_active", allow_redirects=False
 check("1d. Admin bloklaydi", "bloklandi" in loc(r) and "kind=error" not in loc(r), loc(r))
 check("1e. Bazada is_active = 0", one("SELECT is_active FROM users WHERE id=?", uid)[0] in (0, False))
 r = u.get(BASE + "/dashboard", allow_redirects=False)
-check("1f. Ochiq sessiya darhol to'xtadi (-> /login)", r.status_code == 302 and loc(r).endswith("/login"), f"{r.status_code} {loc(r)}")
+check("1f. Ochiq sessiya darhol to'xtadi (-> /login)", r.status_code == 302 and loc(r).split("?")[0].endswith("/login"), f"{r.status_code} {loc(r)}")
 r = requests.post(BASE + "/login", data={"login": LOGIN, "password": PASS}, allow_redirects=False)
 check("1g. Bloklangan foydalanuvchi kira olmaydi (403 + xabar)", r.status_code == 403 and "o&#39;chirilgan" in r.text, str(r.status_code))
 r = requests.post(BASE + "/login", data={"login": LOGIN, "password": "notogri"}, allow_redirects=False)

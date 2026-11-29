@@ -176,6 +176,26 @@ class Qurilma(Base):
     )
 
 
+class Sozlama(Base):
+    """Tizim sozlamalari (kalit -> qiymat): tashkilot nomi, QR manzili va h.k."""
+
+    __tablename__ = "sozlamalar"
+
+    kalit = Column(String(50), primary_key=True)
+    qiymat = Column(Text, nullable=True)
+
+
+# Sozlamalar va ularning standart qiymatlari
+SOZLAMA_DEFAULTS = {
+    "org_nomi": "",              # tashkilot nomi (dalolatnoma va yorliqlarda)
+    "org_bolim": "",             # bo'lim (masalan, "Axborot texnologiyalari bo'limi")
+    "shahar": "",                # dalolatnoma tuzilgan joy (masalan, "Toshkent sh.")
+    "topshiruvchi_lavozim": "",  # IT tomondan imzolovchi lavozimi
+    "topshiruvchi_fio": "",      # IT tomondan imzolovchi F.I.Sh.
+    "tizim_manzili": "",         # QR kodlardagi manzil, masalan https://10.0.0.5 (bo'sh — joriy manzil)
+}
+
+
 class Taqsimot(Base):
     """Qurilmaning xodimga berilishi (taqsimot)."""
 

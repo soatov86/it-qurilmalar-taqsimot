@@ -27,6 +27,11 @@ with full history, permissions, Excel export and a UI in **Uzbek, Russian and En
 - **Device status** — current state of every device: *issued*, *returned* or *written off*
 - **Device history** — every issue / return / write-off is kept; a device written off by
   mistake can be restored
+- **Handover acts** — a printable equipment handover / return act (or PDF via the browser) for
+  any issue or return, or one act for all devices an employee holds; organization name,
+  place and the IT signer are set in *Admin → Settings*; the text can be edited before printing
+- **QR labels** — print labels (3 sizes) for one device or for the whole filtered list;
+  scanning the QR code with a phone opens the device card: details, who has it now, recent history
 - **Excel export** — respects the current filters; 100 000 rows in ~2.5 s
 - **Excel import** — employees, devices, users and device history (issue / return / write-off).
   Column headers may be in Uzbek, Russian or English; all rows are validated first and
@@ -228,6 +233,7 @@ python test_tarix_perms.py
 python test_unique.py
 python test_import.py
 python test_block_izoh.py
+python test_akt_qr.py
 ```
 
 GitHub Actions runs the same suite on every push (Python 3.10, 3.12, 3.13).
@@ -255,6 +261,11 @@ qaytarib olish va hisobdan chiqarishni yurituvchi veb-ilova.
 - **Qurilmalar statusi** — har bir qurilmaning hozirgi holati: berilgan / qaytarilgan / hisobdan chiqarilgan
 - **Qurilmalar tarixi** — barcha berish, qaytarish va hisobdan chiqarish yozuvlari;
   adashib hisobdan chiqarilgan qurilmani tiklash mumkin
+- **Qabul qilish-topshirish dalolatnomasi** — har bir berish yoki qaytarish uchun chop etiladigan
+  akt (brauzer orqali PDF ham), yoki xodimdagi barcha qurilmalar uchun bitta akt; tashkilot nomi,
+  joy va IT tomondan imzolovchi *Admin → Sozlamalar* da beriladi; chop etishdan oldin matnni tahrirlash mumkin
+- **QR yorliqlar** — bitta qurilma yoki filtrlangan butun ro'yxat uchun yorliqlar (3 xil o'lcham);
+  telefonda QR skanerlansa, qurilma kartasi ochiladi: ma'lumotlari, hozir kimda, so'nggi harakatlar
 - **Excel eksport** — joriy filtrlar bilan; 100 000 qator ~2.5 soniyada
 - **Exceldan import** — xodimlar, qurilmalar, foydalanuvchilar va qurilmalar tarixi
   (berish / qaytarish / hisobdan chiqarish). Ustun nomlari o'zbek, rus yoki ingliz tilida

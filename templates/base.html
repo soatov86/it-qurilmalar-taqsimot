@@ -26,7 +26,7 @@
     <link rel="preconnect" href="https://fonts.googleapis.com">
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
     <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap">
-    <link rel="stylesheet" href="/static/style.css?v=41">
+    <link rel="stylesheet" href="/static/style.css?v=42">
     <script src="/static/js/table-tools.js?v=13"></script>
     <script src="/static/js/autocomplete.js?v=1"></script>
 </head>
@@ -78,7 +78,8 @@
             {% endif %}
             {% if user.role == 'admin' %}
             <div class="nav-section">{{ _("Boshqaruv") }}</div>
-            <a href="/admin" class="nav-item {{ 'active' if request.url.path.startswith('/admin') and not request.url.path.startswith('/admin/database') }}">{{ icon('shield') }}{{ _("Admin panel") }}</a>
+            <a href="/admin" class="nav-item {{ 'active' if request.url.path.startswith('/admin') and not request.url.path.startswith('/admin/database') and not request.url.path.startswith('/admin/sozlamalar') }}">{{ icon('shield') }}{{ _("Admin panel") }}</a>
+            <a href="/admin/sozlamalar" class="nav-item {{ 'active' if request.url.path.startswith('/admin/sozlamalar') }}">{{ icon('settings') }}{{ _("Sozlamalar") }}</a>
             <a href="/admin/database" class="nav-item {{ 'active' if request.url.path.startswith('/admin/database') }}">{{ icon('database') }}{{ _("Ma'lumotlar bazasi") }}</a>
             {% endif %}
         </nav>

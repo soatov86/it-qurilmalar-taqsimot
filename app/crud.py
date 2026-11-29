@@ -539,6 +539,60 @@ def hisobdan_tiklash(db: Session, qurilma: models.Qurilma, vaqt: datetime, izoh:
     return qurilma
 
 
+# ---------- Sozlamalar ----------
+def get_sozlamalar(db: Session) -> dict:
+    """Barcha sozlamalar (yo'qlari standart qiymat bilan)."""
+    out = dict(models.SOZLAMA_DEFAULTS)
+    for s in db.query(models.Sozlama).all():
+        if s.kalit in out:
+            out[s.kalit] = s.qiymat or ""
+    return out
+
+
+def set_sozlamalar(db: Session, values: dict) -> None:
+    """Faqat ma'lum kalitlarni saqlaydi (matn chetidagi bo'shliqlar olib tashlanadi)."""
+    for kalit, qiymat in values.items():
+        if kalit not in models.SOZLAMA_DEFAULTS:
+            continue
+        qiymat = (qiymat or "").strip()[:500]
+        row = db.get(models.Sozlama, kalit)
+        if row is None:
+            db.add(models.Sozlama(kalit=kalit, qiymat=qiymat))
+        else:
+            row.qiymat = qiymat
+    db.commit()
+
+
+def taqsimot_amali(db: Session, taqsimot: models.Taqsimot) -> str | None:
+    """Tarix yozuvi qaysi dalolatnomaga mos: 'berish' (qurilma hozir shu xodimda),
+    'qaytarish' (xodimdan qaytarilgan) yoki None (xodimsiz yozuv: hisobdan chiqarish/tiklash)."""
+    if taqsimot.xodim_id is None:
+        return None
+    qurilma = taqsimot.qurilma
+    if (qurilma is not None and qurilma.status == models.QURILMA_BERILGAN
+            and taqsimot.id == _max_taqsimot_id(db, taqsimot.qurilma_id)):
+        return "berish"
+    return "qaytarish"
+
+
+def xodimdagi_qurilmalar(db: Session, xodim_id: int) -> list:
+    """Xodimda hozir turgan qurilmalar: (taqsimot) ro'yxati — qurilma berilgan va yozuv eng so'nggisi."""
+    from sqlalchemy.orm import aliased
+
+    T, Q = models.Taqsimot, models.Qurilma
+    T2 = aliased(models.Taqsimot)
+    latest = (
+        db.query(func.max(T2.id)).filter(T2.qurilma_id == T.qurilma_id).correlate(T).scalar_subquery()
+    )
+    return (
+        db.query(T)
+        .join(Q, T.qurilma_id == Q.id)
+        .filter(T.xodim_id == xodim_id, Q.status == models.QURILMA_BERILGAN, T.id == latest)
+        .order_by(T.vaqt, T.id)
+        .all()
+    )
+
+
 def update_taqsimot(db: Session, taqsimot: models.Taqsimot, data: schemas.TaqsimotEdit, user_id: int | None = None):
     """Tarix yozuvini to'liq tahrirlash (qurilma / xodim / vaqt / izoh / status)."""
     if data.qurilma_id is not None and data.qurilma_id != taqsimot.qurilma_id:

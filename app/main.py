@@ -261,6 +261,11 @@ def error_redirect(base: str, exc: Exception) -> RedirectResponse:
 async def http_exception_handler(request: Request, exc: HTTPException):
     """401 (login qilinmagan) -> /login, 403 (ruhsat yo'q) -> rad sahifasi."""
     if exc.status_code == 401:
+        # GET sahifadan kelgan bo'lsa, logindan keyin o'sha sahifaga qaytish (masalan, QR skanerlanganda)
+        if request.method == "GET" and request.url.path not in ("/", "/login"):
+            from urllib.parse import quote
+            target = request.url.path + (("?" + request.url.query) if request.url.query else "")
+            return RedirectResponse("/login?next=" + quote(target, safe=""), status_code=302)
         return RedirectResponse("/login", status_code=302)
     if exc.status_code == 403:
         return templates.TemplateResponse(request, "access_denied.html", context(request), status_code=403)
@@ -376,12 +381,20 @@ def home(request: Request, db: Session = Depends(get_db)):
     return redirect(first_allowed_page(db, user), status_code=302)
 
 
+def _safe_next(next_url: str | None) -> str | None:
+    """Faqat shu saytdagi yo'l (ochiq redirect'dan himoya)."""
+    if next_url and next_url.startswith("/") and not next_url.startswith("//") and "\\" not in next_url \
+            and not next_url.startswith("/login"):
+        return next_url
+    return None
+
+
 @app.get("/login", response_class=HTMLResponse)
-def login_page(request: Request, error: str = None, db: Session = Depends(get_db)):
+def login_page(request: Request, error: str = None, next: str = None, db: Session = Depends(get_db)):
     user = current_user(request, db)
     if user is not None:
-        return redirect(first_allowed_page(db, user), status_code=302)
-    return templates.TemplateResponse(request, "login.html", context(request, error=error))
+        return redirect(_safe_next(next) or first_allowed_page(db, user), status_code=302)
+    return templates.TemplateResponse(request, "login.html", context(request, error=error, next=_safe_next(next)))
 
 
 @app.post("/login")
@@ -389,28 +402,30 @@ def login_submit(
     request: Request,
     login: str = Form(...),
     password: str = Form(...),
+    next: str = Form(None),
     db: Session = Depends(get_db),
 ):
+    nxt = _safe_next(next)
     ip = request.client.host if request.client else "unknown"
     # Rate limit: oyna ichida juda ko'p muvaffaqiyatsiz urinish bo'lsa,
     # loginni vaqtincha bloklaymiz (brute-force himoyasi).
     if login_rate_limited(ip):
         return templates.TemplateResponse(
             request, "login.html",
-            context(request, error="Urinishlar juda ko'p. Iltimos, 15 daqiqadan so'ng qayta urinib ko'ring."),
+            context(request, error="Urinishlar juda ko'p. Iltimos, 15 daqiqadan so'ng qayta urinib ko'ring.", next=nxt),
             status_code=429,
         )
     user = crud.get_user_by_login(db, login)
     if not user or not verify_password(password, user.password_hash):
         record_failed_login(ip)
         return templates.TemplateResponse(
-            request, "login.html", context(request, error="Login yoki parol noto'g'ri"), status_code=401
+            request, "login.html", context(request, error="Login yoki parol noto'g'ri", next=nxt), status_code=401
         )
     # O'chirilgan (bloklangan) foydalanuvchi kira olmaydi
     if user.is_active is False:
         return templates.TemplateResponse(
             request, "login.html",
-            context(request, error="Hisobingiz o'chirilgan. Administratorga murojaat qiling."),
+            context(request, error="Hisobingiz o'chirilgan. Administratorga murojaat qiling.", next=nxt),
             status_code=403,
         )
     # Parol eski formatda (SHA-256) bo'lsa, yangi KDF (scrypt) bilan shaffof qayta hash qilish
@@ -418,7 +433,7 @@ def login_submit(
         user.password_hash = hash_password(password)
         db.commit()
     reset_failed_logins(ip)
-    request.response = RedirectResponse(first_allowed_page(db, user), status_code=302)
+    request.response = RedirectResponse(nxt or first_allowed_page(db, user), status_code=302)
     create_session(request, user.id)
     return request.response
 
@@ -976,10 +991,11 @@ def taqsimot_berish(
         izoh=izoh.strip() if izoh else None,
     )
     try:
-        crud.create_taqsimot(db, data, user.id)
+        t = crud.create_taqsimot(db, data, user.id)
     except Exception as e:
         return error_redirect(base, e)
-    return redirect(f"{base}?msg=Qurilma muvaffaqiyatli berildi")
+    # akt= — xabar yonida "Dalolatnomani chop etish" havolasi chiqadi
+    return redirect(f"{base}?msg=Qurilma muvaffaqiyatli berildi&akt={t.id}")
 
 
 @app.post("/taqsimot/{taqsimot_id}/qaytarish")
@@ -1009,7 +1025,7 @@ def taqsimot_qaytarish(
         crud.qaytarish(db, taqsimot, data, user.id)
     except Exception as e:
         return error_redirect(base, e)
-    return redirect(f"{base}?msg=Qurilma qaytarildi")
+    return redirect(f"{base}?msg=Qurilma qaytarildi&akt={taqsimot.id}")
 
 
 @app.post("/taqsimot/{taqsimot_id}/edit")
@@ -1068,6 +1084,166 @@ def taqsimot_delete(
     except Exception as e:
         return error_redirect(base, e)
     return redirect(f"{base}?msg=Tarix yozuvi o'chirildi")
+
+
+# ---------- Dalolatnoma (qabul qilish-topshirish akti) va QR yorliqlar ----------
+_LOCAL_HOSTS = ("localhost", "127.0.0.1", "::1", "0.0.0.0")
+
+
+def _tizim_manzili(request: Request, soz: dict) -> str:
+    """QR kodlardagi manzil: sozlamadagi "Tizim manzili" yoki joriy so'rov manzili."""
+    u = (soz.get("tizim_manzili") or "").strip().rstrip("/")
+    return u or str(request.base_url).rstrip("/")
+
+
+def _is_local_url(url: str) -> bool:
+    from urllib.parse import urlparse
+    host = (urlparse(url).hostname or "").lower()
+    return host in _LOCAL_HOSTS or host.startswith("127.")
+
+
+def _qr_svg(data: str) -> Markup:
+    """QR kod (SVG, o'lchami CSS bilan beriladi). Xato tuzatish darajasi M (~15%)."""
+    import segno
+    svg = segno.make(data, error="m").svg_inline(border=2, omitsize=True, svgclass="qr", lineclass=None)
+    return Markup(svg)
+
+
+def _qurilma_qr_url(base: str, qurilma: models.Qurilma) -> str:
+    return f"{base}/q/{qurilma.id}"
+
+
+def _render_dalolatnoma(request: Request, db: Session, amal: str, xodim: models.Xodim,
+                        yozuvlar: list, sana, raqam: str, back: str):
+    soz = crud.get_sozlamalar(db)
+    return templates.TemplateResponse(
+        request,
+        "dalolatnoma.html",
+        context(
+            request,
+            amal=amal,
+            xodim=xodim,
+            yozuvlar=yozuvlar,
+            sana=sana,
+            raqam=raqam,
+            soz=soz,
+            back=back,
+        ),
+    )
+
+
+@app.get("/taqsimot/{taqsimot_id}/dalolatnoma", response_class=HTMLResponse)
+def taqsimot_dalolatnoma(request: Request, taqsimot_id: int, db: Session = Depends(get_db)):
+    """Bitta tarix yozuvi bo'yicha dalolatnoma: berish (topshirish) yoki qaytarish (qabul qilish)."""
+    require_perm(request, db, "tarix", "view")
+    t = crud.get_taqsimot(db, taqsimot_id)
+    if not t:
+        return redirect("/taqsimot/tarix?msg=Taqsimot topilmadi&kind=error")
+    amal = crud.taqsimot_amali(db, t)
+    if amal is None:
+        return redirect("/taqsimot/tarix?msg=Bu yozuvga xodim biriktirilmagan — dalolatnoma tuzilmaydi&kind=error")
+    # Qo'lda tanlash: ?tur=berish|qaytarish (masalan, qaytarilgan qurilmaning berish aktini qayta chiqarish)
+    tur = request.query_params.get("tur")
+    if tur in ("berish", "qaytarish"):
+        amal = tur
+    return _render_dalolatnoma(request, db, amal, t.xodim, [t], t.vaqt, str(t.id),
+                               back=_safe_next(request.query_params.get("back")) or "/taqsimot/tarix")
+
+
+@app.get("/xodimlar/{xodim_id}/dalolatnoma", response_class=HTMLResponse)
+def xodim_dalolatnoma(request: Request, xodim_id: int, db: Session = Depends(get_db)):
+    """Xodimda hozir turgan barcha qurilmalar bo'yicha bitta dalolatnoma."""
+    require_perm(request, db, "xodimlar", "view")
+    xodim = crud.get_xodim(db, xodim_id)
+    if not xodim:
+        return redirect("/xodimlar?msg=Xodim topilmadi&kind=error")
+    yozuvlar = crud.xodimdagi_qurilmalar(db, xodim_id)
+    if not yozuvlar:
+        return redirect("/xodimlar?msg=Bu xodimda hozir qurilma yo'q&kind=error")
+    return _render_dalolatnoma(request, db, "berish", xodim, yozuvlar, datetime.now(), "",
+                               back="/xodimlar")
+
+
+@app.get("/q/{qurilma_id}", response_class=HTMLResponse)
+def qurilma_karta(request: Request, qurilma_id: int, db: Session = Depends(get_db)):
+    """Qurilma kartasi — QR yorliq skanerlanganda ochiladi (telefon uchun moslashgan)."""
+    user = current_user(request, db)
+    if user is None:
+        raise HTTPException(status_code=401, detail="Avval tizimga kiring")
+    if not any(crud.user_has_perm(db, user, p, "view") for p in ("qurilmalar", "taqsimot", "tarix")):
+        raise HTTPException(status_code=403, detail="Ruxsat yo'q")
+    q = crud.get_qurilma(db, qurilma_id)
+    if not q:
+        raise HTTPException(status_code=404, detail="Qurilma topilmadi")
+    T = models.Taqsimot
+    tarix = (
+        db.query(T).filter(T.qurilma_id == q.id)
+        .options(joinedload(T.xodim), joinedload(T.created_by_user), joinedload(T.updated_by_user))
+        .order_by(T.vaqt.desc(), T.id.desc()).limit(20).all()
+    )
+    jami = db.query(func.count(T.id)).filter(T.qurilma_id == q.id).scalar() or 0
+    faol = None
+    if q.status == models.QURILMA_BERILGAN:
+        last_id = db.query(func.max(T.id)).filter(T.qurilma_id == q.id).scalar()
+        faol = next((t for t in tarix if t.id == last_id), None) or (crud.get_taqsimot(db, last_id) if last_id else None)
+    return templates.TemplateResponse(
+        request,
+        "qurilma_karta.html",
+        context(request, q=q, tarix=tarix, jami=jami, faol=faol,
+                qr=_qr_svg(_qurilma_qr_url(_tizim_manzili(request, crud.get_sozlamalar(db)), q))),
+    )
+
+
+@app.get("/qurilmalar/yorliqlar", response_class=HTMLResponse)
+def qurilmalar_yorliqlar(request: Request, ids: str = "", db: Session = Depends(get_db)):
+    """QR yorliqlarni chop etish: ?ids=1,2,3 yoki qurilmalar sahifasidagi filtrlar (f0, f1, ...)."""
+    require_perm(request, db, "qurilmalar", "view")
+    LIMIT = 1000
+    Q = models.Qurilma
+    if ids.strip():
+        id_list = [int(x) for x in re.split(r"[,\s]+", ids.strip()) if x.isdigit()][:LIMIT]
+        found = {q.id: q for q in db.query(Q).filter(Q.id.in_(id_list)).all()} if id_list else {}
+        items = [found[i] for i in id_list if i in found]
+        jami = len(items)
+    else:
+        query, filters = _qurilma_query(db, make_translator(get_lang(request)))
+        query = _apply_column_filters(request, query, filters).order_by(None).order_by(Q.inventar_raqami)
+        jami = query.count()
+        items = query.limit(LIMIT).all()
+    soz = crud.get_sozlamalar(db)
+    base = _tizim_manzili(request, soz)
+    labels = [(q, _qr_svg(_qurilma_qr_url(base, q))) for q in items]
+    return templates.TemplateResponse(
+        request,
+        "yorliqlar.html",
+        context(request, labels=labels, jami=jami, limit=LIMIT, soz=soz, base=base,
+                local_warn=_is_local_url(base)),
+    )
+
+
+# ---------- Tizim sozlamalari (admin) ----------
+@app.get("/admin/sozlamalar", response_class=HTMLResponse)
+def admin_sozlamalar(request: Request, db: Session = Depends(get_db)):
+    require_admin(request, db)
+    return templates.TemplateResponse(
+        request,
+        "admin_sozlamalar.html",
+        context(request, soz=crud.get_sozlamalar(db), joriy_manzil=str(request.base_url).rstrip("/"),
+                msg=request.query_params.get("msg")),
+    )
+
+
+@app.post("/admin/sozlamalar")
+async def admin_sozlamalar_save(request: Request, db: Session = Depends(get_db)):
+    require_admin(request, db)
+    form = await request.form()
+    values = {k: str(form.get(k) or "") for k in models.SOZLAMA_DEFAULTS}
+    url = values["tizim_manzili"].strip().rstrip("/")
+    if url and not re.match(r"^https?://[^\s/]+(:\d+)?(/[^\s]*)?$", url):
+        return redirect("/admin/sozlamalar?msg=Tizim manzili http:// yoki https:// bilan boshlanishi kerak&kind=error")
+    values["tizim_manzili"] = url
+    crud.set_sozlamalar(db, values)
+    return redirect("/admin/sozlamalar?msg=Sozlamalar saqlandi")
 
 
 # ---------- Excel export (Qurilmalar statusi va tarixi) ----------

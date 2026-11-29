@@ -1,0 +1,149 @@
+<!DOCTYPE html>
+<html lang="{{ lang }}">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+{% set it_xizmat = soz.org_bolim or _("IT xizmati") %}
+{% set xodim_txt = xodim.ism_familiyasi ~ ' (' ~ _("tabel № {0}", xodim.tabel_raqami) ~ ', ' ~ xodim.bo_lim_nomi ~ ')' %}
+<title>{{ _("Dalolatnoma") }} {{ ('№ ' ~ raqam) if raqam }} — {{ xodim.ism_familiyasi }}</title>
+<style>
+    @page { size: A4; margin: 16mm 15mm 16mm 20mm; }
+    * { box-sizing: border-box; }
+    html { background: #e5e7eb; }
+    body { margin: 0; font-family: "Times New Roman", Times, serif; font-size: 12.5pt; color: #000; line-height: 1.4; }
+    .toolbar {
+        position: sticky; top: 0; z-index: 5; display: flex; flex-wrap: wrap; gap: 8px; align-items: center;
+        padding: 10px 16px; background: #111827; color: #e5e7eb; font: 14px/1.3 system-ui, sans-serif;
+    }
+    .toolbar a, .toolbar button {
+        font: inherit; color: #fff; background: #4f46e5; border: 0; border-radius: 6px; padding: 7px 12px;
+        text-decoration: none; cursor: pointer;
+    }
+    .toolbar a.sec { background: #374151; }
+    .toolbar a.on { outline: 2px solid #a5b4fc; }
+    .toolbar .hint { color: #9ca3af; font-size: 13px; margin-left: auto; }
+    .sheet {
+        width: 210mm; min-height: 297mm; margin: 16px auto; padding: 16mm 15mm 16mm 20mm;
+        background: #fff; box-shadow: 0 2px 12px rgba(0,0,0,.15);
+    }
+    .sheet:focus { outline: none; }
+    .org { text-align: center; font-weight: bold; text-transform: uppercase; }
+    .org small { display: block; font-weight: normal; text-transform: none; }
+    h1 { text-align: center; font-size: 14pt; margin: 18px 0 4px; text-transform: uppercase; }
+    .num { text-align: center; margin-bottom: 14px; }
+    .place { display: flex; justify-content: space-between; margin-bottom: 14px; }
+    p { margin: 0 0 10px; text-align: justify; text-indent: 1.25cm; }
+    table { width: 100%; border-collapse: collapse; margin: 6px 0 14px; font-size: 11.5pt; }
+    th, td { border: 1px solid #000; padding: 4px 6px; vertical-align: top; }
+    th { background: #f3f4f6; font-weight: bold; text-align: center; }
+    td.c { text-align: center; }
+    .sign { display: grid; grid-template-columns: 1fr 1fr; gap: 12mm; margin-top: 22px; page-break-inside: avoid; }
+    .sign h3 { font-size: 12.5pt; margin: 0 0 6px; }
+    .sign .who { min-height: 3.2em; }
+    .sign .line { margin-top: 22px; border-top: 1px solid #000; padding-top: 2px; font-size: 10pt; text-align: center; }
+    .sign .date { margin-top: 10px; }
+    @media print {
+        html { background: #fff; }
+        .toolbar { display: none; }
+        .sheet { width: auto; min-height: 0; margin: 0; padding: 0; box-shadow: none; }
+        th { background: #f3f4f6 !important; -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+    }
+    @media screen and (max-width: 820px) { .sheet { width: auto; margin: 0; padding: 14px; } }
+</style>
+</head>
+<body>
+<div class="toolbar">
+    <button type="button" onclick="window.print()">🖨 {{ _("Chop etish / PDF") }}</button>
+    {% if yozuvlar|length == 1 and raqam %}
+    <a class="sec {{ 'on' if amal == 'berish' }}" href="?tur=berish&amp;back={{ back|urlencode }}">{{ _("Topshirish (berish)") }}</a>
+    <a class="sec {{ 'on' if amal == 'qaytarish' }}" href="?tur=qaytarish&amp;back={{ back|urlencode }}">{{ _("Qabul qilish (qaytarish)") }}</a>
+    {% endif %}
+    <a class="sec" href="{{ back }}">{{ _("Orqaga") }}</a>
+    <span class="hint">{{ _("Chop etishdan oldin matnni bosib tahrirlash mumkin. PDF uchun: Chop etish → \"PDF sifatida saqlash\".") }}</span>
+</div>
+
+<div class="sheet" contenteditable="true" spellcheck="false">
+    {% if soz.org_nomi or soz.org_bolim %}
+    <div class="org">{{ soz.org_nomi }}{% if soz.org_bolim %}<small>{{ soz.org_bolim }}</small>{% endif %}</div>
+    {% endif %}
+
+    <h1>{{ _("Qurilmalarni qabul qilish-topshirish dalolatnomasi") }}</h1>
+    <div class="num">№ {{ raqam or '______' }}</div>
+
+    <div class="place">
+        <span>{{ soz.shahar or '________________' }}</span>
+        <span>{{ sana|sana }}</span>
+    </div>
+
+    {% if amal == 'berish' %}
+    <p>{{ _("Ushbu dalolatnoma {0} quyida ko'rsatilgan qurilmalarni xodim {1} ga foydalanish uchun topshirgani va xodim ularni qabul qilib olgani haqida tuzildi.", it_xizmat, xodim_txt) }}</p>
+    {% else %}
+    <p>{{ _("Ushbu dalolatnoma xodim {1} quyida ko'rsatilgan qurilmalarni {0} ga qaytarib topshirgani va {0} ularni qabul qilib olgani haqida tuzildi.", it_xizmat, xodim_txt) }}</p>
+    {% endif %}
+
+    <table>
+        <thead>
+            <tr>
+                <th style="width: 7mm">№</th>
+                <th>{{ _("Turi") }}</th>
+                <th>{{ _("Modeli") }}</th>
+                <th>{{ _("Seria raqami") }}</th>
+                <th>{{ _("Inventar raqami") }}</th>
+                <th style="width: 12mm">{{ _("Soni") }}</th>
+                <th style="width: 26mm">{{ _("Holati") }}</th>
+            </tr>
+        </thead>
+        <tbody>
+            {% for t in yozuvlar %}
+            <tr>
+                <td class="c">{{ loop.index }}</td>
+                <td>{{ t.qurilma.turi }}</td>
+                <td>{{ t.qurilma.modeli }}</td>
+                <td>{{ t.qurilma.seria_raqami }}</td>
+                <td class="c">{{ t.qurilma.inventar_raqami }}</td>
+                <td class="c">1</td>
+                <td>{{ _("Soz") }}</td>
+            </tr>
+            {% endfor %}
+            <tr>
+                <td colspan="5" style="text-align: right"><b>{{ _("Jami") }}:</b></td>
+                <td class="c"><b>{{ yozuvlar|length }}</b></td>
+                <td></td>
+            </tr>
+        </tbody>
+    </table>
+
+    {% if yozuvlar|length == 1 and yozuvlar[0].izoh %}
+    <p>{{ _("Izoh") }}: {{ _(yozuvlar[0].izoh) }}</p>
+    {% endif %}
+
+    {% if amal == 'berish' %}
+    <p>{{ _("Qurilmalar ishchi holatda, tashqi shikastlarsiz va to'liq komplektda topshirildi. Qabul qiluvchi ularni ehtiyotkorlik bilan saqlash, faqat xizmat maqsadlarida foydalanish va ishdan bo'shaganda yoki talab qilinganda qaytarib topshirish majburiyatini oladi.") }}</p>
+    {% else %}
+    <p>{{ _("Qurilmalar ko'zdan kechirildi va qabul qilib olindi; ularning holati jadvalda ko'rsatilgan.") }}</p>
+    {% endif %}
+    <p>{{ _("Dalolatnoma ikki nusxada tuzildi, har bir tomonga bittadan.") }}</p>
+
+    {% macro it_side() %}
+        <div class="who">{{ soz.topshiruvchi_lavozim or it_xizmat }}<br><b>{{ soz.topshiruvchi_fio }}</b></div>
+    {% endmacro %}
+    {% macro xodim_side() %}
+        <div class="who">{{ xodim.bo_lim_nomi }}<br><b>{{ xodim.ism_familiyasi }}</b> ({{ _("tabel № {0}", xodim.tabel_raqami) }})</div>
+    {% endmacro %}
+    <div class="sign">
+        <div>
+            <h3>{{ _("Topshirdi") }}:</h3>
+            {% if amal == 'berish' %}{{ it_side() }}{% else %}{{ xodim_side() }}{% endif %}
+            <div class="line">{{ _("(imzo)") }}</div>
+            <div class="date">«____» ______________ 20___ {{ _("y.") }}</div>
+        </div>
+        <div>
+            <h3>{{ _("Qabul qildi") }}:</h3>
+            {% if amal == 'berish' %}{{ xodim_side() }}{% else %}{{ it_side() }}{% endif %}
+            <div class="line">{{ _("(imzo)") }}</div>
+            <div class="date">«____» ______________ 20___ {{ _("y.") }}</div>
+        </div>
+    </div>
+</div>
+</body>
+</html>

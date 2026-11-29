@@ -14,6 +14,11 @@
 {% if msg %}
 <div class="alert {{ 'alert-success' if not request.query_params.get('kind') == 'error' else 'alert-error' }}">{{ _(msg) }}</div>
 {% endif %}
+{% if request.query_params.get('akt', '').isdigit() and perms.tarix.view %}
+<div class="alert alert-info akt-prompt">{{ icon('file-text') }}<span>{{ _("Qabul qilish-topshirish dalolatnomasini chop etasizmi?") }}</span>
+    <a class="btn btn-sm btn-primary" target="_blank" href="/taqsimot/{{ request.query_params.get('akt') }}/dalolatnoma">{{ icon('printer') }}{{ _("Dalolatnoma") }}</a>
+</div>
+{% endif %}
 
 <div class="card">
     <table class="table table-data" id="table-taqsimot" data-server="1" data-total="{{ pg.total }}" data-page="{{ pg.page }}" data-per="{{ pg.per }}">
@@ -56,9 +61,13 @@
                 </td>
                 <td>{% if t %}{{ t | operator }}{% else %}—{% endif %}</td>
                 <td class="actions-cell">
+                    <a class="btn btn-sm btn-secondary" href="/q/{{ q.id }}" title="{{ _('Qurilma kartasi') }}" aria-label="{{ _('Qurilma kartasi') }}">{{ icon('eye') }}</a>
                     {% if perms.tarix.view %}
                     <a class="btn btn-sm btn-info" href="/taqsimot/tarix?q={{ q.inventar_raqami }}" title="{{ _('Qurilma tarixi') }}" aria-label="{{ _('Qurilma tarixi') }}">{{ icon('history') }}</a>
-                    {% else %}—{% endif %}
+                    {% if t and t.xodim_id and q.status == 'berilgan' %}
+                    <a class="btn btn-sm btn-primary" href="/taqsimot/{{ t.id }}/dalolatnoma?back=/taqsimot" target="_blank" title="{{ _('Dalolatnoma') }}" aria-label="{{ _('Dalolatnoma') }}">{{ icon('file-text') }}</a>
+                    {% endif %}
+                    {% endif %}
                 </td>
             </tr>
             {% else %}

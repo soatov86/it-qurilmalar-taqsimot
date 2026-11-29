@@ -29,6 +29,11 @@
 {% if msg %}
 <div class="alert {{ 'alert-error' if request.query_params.get('kind') == 'error' else 'alert-success' }}">{{ _(msg) }}</div>
 {% endif %}
+{% if request.query_params.get('akt', '').isdigit() and perms.tarix.view %}
+<div class="alert alert-info akt-prompt">{{ icon('file-text') }}<span>{{ _("Qabul qilish-topshirish dalolatnomasini chop etasizmi?") }}</span>
+    <a class="btn btn-sm btn-primary" target="_blank" href="/taqsimot/{{ request.query_params.get('akt') }}/dalolatnoma">{{ icon('printer') }}{{ _("Dalolatnoma") }}</a>
+</div>
+{% endif %}
 
 <div class="card">
     <table class="table table-data" id="table-tarix" data-server="1" data-total="{{ pg.total }}" data-page="{{ pg.page }}" data-per="{{ pg.per }}">
@@ -69,6 +74,9 @@
                 <td>{{ t | operator }}</td>
                 <td>{% if t.izoh %}{{ _(t.izoh) }}{% else %}—{% endif %}</td>
                 <td class="row-actions">
+                    {% if t.xodim %}
+                    <a class="btn btn-sm btn-primary" href="/taqsimot/{{ t.id }}/dalolatnoma" target="_blank" title="{{ _('Dalolatnoma') }}" aria-label="{{ _('Dalolatnoma') }}">{{ icon('file-text') }}</a>
+                    {% endif %}
                     {% if perms.tarix.edit %}
                     <button type="button" class="btn btn-sm btn-secondary" onclick="openEditModal(this)"
                         data-id="{{ t.id }}" title="{{ _('Tahrirlash') }}"

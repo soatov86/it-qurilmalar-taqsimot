@@ -1,0 +1,83 @@
+{% extends "base.html" %}
+{% block title %}{{ q.inventar_raqami }} - {{ _("Qurilma kartasi") }}{% endblock %}
+{% block content %}
+<div class="page-header">
+    <h1 class="page-title">{{ q.inventar_raqami }}</h1>
+    <div class="header-actions">
+        {% if perms.qurilmalar.view %}
+        <a href="/qurilmalar/yorliqlar?ids={{ q.id }}" target="_blank" class="btn btn-secondary">{{ icon('qr') }}{{ _("QR yorliq") }}</a>
+        {% endif %}
+        {% if perms.tarix.view %}
+        <a href="/taqsimot/tarix?q={{ q.inventar_raqami }}" class="btn btn-info">{{ icon('history') }}{{ _("To'liq tarix") }}</a>
+        {% endif %}
+    </div>
+</div>
+
+<div class="card">
+    <div class="qk-grid">
+        <div>
+            <dl class="qk-dl">
+                <dt>{{ _("Inventar raqami") }}</dt><dd>{{ q.inventar_raqami }}</dd>
+                <dt>{{ _("Turi") }}</dt><dd>{{ q.turi }}</dd>
+                <dt>{{ _("Modeli") }}</dt><dd>{{ q.modeli }}</dd>
+                <dt>{{ _("Seria raqami") }}</dt><dd>{{ q.seria_raqami }}</dd>
+                <dt>{{ _("Berilgan sana") }}</dt><dd>{{ q.berilgan_sana|sana }}</dd>
+                <dt>{{ _("Status") }}</dt>
+                <dd>
+                    {% if q.status == 'berilgan' %}<span class="badge badge-band">{{ _("Berilgan") }}</span>
+                    {% elif q.status == 'hisobdan_chiqarilgan' %}<span class="badge badge-qaytarilgan">{{ _("Hisobdan chiqarilgan") }}</span>
+                    {% else %}<span class="badge badge-bosh">{{ _("Qaytarilgan") }}</span>{% endif %}
+                </dd>
+            </dl>
+            {% if faol and faol.xodim %}
+            <div class="qk-holder">
+                {{ _("Hozir kimda:") }}
+                <strong>{{ faol.xodim.ism_familiyasi }}</strong>
+                {{ _("tabel № {0}", faol.xodim.tabel_raqami) }} · {{ faol.xodim.bo_lim_nomi }}{% if faol.xodim.telefon %} · {{ faol.xodim.telefon }}{% endif %}
+                <br>{{ _("Berilgan vaqti:") }} {{ faol.vaqt|vaqt }}
+            </div>
+            {% endif %}
+            {% if faol and faol.xodim and perms.tarix.view %}
+            <div class="qk-actions">
+                <a href="/taqsimot/{{ faol.id }}/dalolatnoma?back=/q/{{ q.id }}" target="_blank" class="btn btn-primary">{{ icon('file-text') }}{{ _("Dalolatnoma") }}</a>
+            </div>
+            {% endif %}
+        </div>
+        <div class="qk-qr" title="{{ _('QR kod') }}">{{ qr }}</div>
+    </div>
+</div>
+
+<div class="card">
+    <h2>{{ _("So'nggi harakatlar") }} {% if jami > tarix|length %}<small>({{ _("{0} tadan {1} tasi", jami, tarix|length) }})</small>{% endif %}</h2>
+    <div class="table-wrapper">
+    <table class="table">
+        <thead>
+            <tr>
+                <th>{{ _("Vaqt") }}</th>
+                <th>{{ _("Xodim") }}</th>
+                <th>{{ _("Izoh") }}</th>
+                <th>{{ _("Foydalanuvchi") }}</th>
+                {% if perms.tarix.view %}<th></th>{% endif %}
+            </tr>
+        </thead>
+        <tbody>
+            {% for t in tarix %}
+            <tr>
+                <td>{{ t.vaqt|vaqt }}</td>
+                <td>{% if t.xodim %}{{ t.xodim.ism_familiyasi }} ({{ t.xodim.tabel_raqami }}){% else %}—{% endif %}</td>
+                <td>{% if t.izoh %}{{ _(t.izoh) }}{% else %}—{% endif %}</td>
+                <td>{{ t | operator }}</td>
+                {% if perms.tarix.view %}
+                <td class="actions-cell">
+                    {% if t.xodim %}<a class="btn btn-sm btn-primary" href="/taqsimot/{{ t.id }}/dalolatnoma?back=/q/{{ q.id }}" target="_blank" title="{{ _('Dalolatnoma') }}" aria-label="{{ _('Dalolatnoma') }}">{{ icon('file-text') }}</a>{% endif %}
+                </td>
+                {% endif %}
+            </tr>
+            {% else %}
+            <tr><td colspan="5" class="empty-text">{{ _("Hozircha taqsimot yozuvlari yo'q") }}</td></tr>
+            {% endfor %}
+        </tbody>
+    </table>
+    </div>
+</div>
+{% endblock %}

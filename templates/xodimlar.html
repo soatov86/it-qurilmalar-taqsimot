@@ -89,6 +89,7 @@
                 <td>{{ (x.updated_at or x.created_at)|vaqt }}</td>
                 <td>{{ x | operator }}</td>
                 <td class="actions-cell">
+                    <a class="btn btn-sm btn-primary" href="/xodimlar/{{ x.id }}/dalolatnoma" target="_blank" title="{{ _('Xodimdagi qurilmalar dalolatnomasi') }}" aria-label="{{ _('Xodimdagi qurilmalar dalolatnomasi') }}">{{ icon('file-text') }}</a>
                     {% if perms.xodimlar.edit %}
                     <button class="btn btn-sm btn-warning" title="{{ _('Tahrirlash') }}" aria-label="{{ _('Tahrirlash') }}"
                             data-id="{{ x.id }}"
@@ -106,7 +107,6 @@
                             data-ism="{{ x.ism_familiyasi }}"
                             onclick="deleteXodim(this)">{{ icon('trash') }}</button>
                     {% endif %}
-                    {% if not perms.xodimlar.edit and not perms.xodimlar.delete %}—{% endif %}
                 </td>
             </tr>
             {% else %}

@@ -7,6 +7,7 @@
     <h1 class="page-title">{{ _("Qurilmalar ro'yxati") }}</h1>
     <div class="header-actions">
         <a href="/qurilmalar/excel" data-export="1" class="btn btn-info" title="{{ _('Excelga eksport qilish') }}">{{ icon('download') }}{{ _("Excelga eksport") }}</a>
+        <a href="/qurilmalar/yorliqlar" data-export="1" target="_blank" class="btn btn-secondary" title="{{ _('Filtrlangan qurilmalar uchun QR yorliqlarni chop etish') }}">{{ icon('qr') }}{{ _("QR yorliqlar") }}</a>
         {% if perms.qurilmalar.add %}
         {{ import_button('import-modal') }}
         <button class="btn btn-primary" onclick="openAddModal()">{{ icon('plus') }}{{ _("Yangi qurilma qo'shish") }}</button>
@@ -60,13 +61,14 @@
                 <td>{{ (q.updated_at or q.created_at)|vaqt }}</td>
                 <td>{{ q | operator }}</td>
                 <td class="actions-cell">
+                    <a class="btn btn-sm btn-secondary" href="/q/{{ q.id }}" title="{{ _('Qurilma kartasi') }}" aria-label="{{ _('Qurilma kartasi') }}">{{ icon('eye') }}</a>
+                    <a class="btn btn-sm btn-info" href="/qurilmalar/yorliqlar?ids={{ q.id }}" target="_blank" title="{{ _('QR yorliq') }}" aria-label="{{ _('QR yorliq') }}">{{ icon('qr') }}</a>
                     {% if perms.qurilmalar.edit %}
                     <button class="btn btn-sm btn-warning" onclick="editQurilma({{ q.id }}, '{{ q.turi }}', '{{ q.modeli }}', '{{ q.seria_raqami }}', '{{ q.inventar_raqami }}', '{{ q.berilgan_sana|sana_iso }}')" title="{{ _('Tahrirlash') }}" aria-label="{{ _('Tahrirlash') }}">{{ icon('edit') }}</button>
                     {% endif %}
                     {% if perms.qurilmalar.delete %}
                     <button class="btn btn-sm btn-danger" onclick="deleteQurilma({{ q.id }}, '{{ q.inventar_raqami }}')" title="{{ _("O'chirish") }}" aria-label="{{ _("O'chirish") }}">{{ icon('trash') }}</button>
                     {% endif %}
-                    {% if not perms.qurilmalar.edit and not perms.qurilmalar.delete %}—{% endif %}
                 </td>
             </tr>
             {% else %}

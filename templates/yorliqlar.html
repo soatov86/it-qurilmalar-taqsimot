@@ -1,0 +1,100 @@
+<!DOCTYPE html>
+<html lang="{{ lang }}">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>{{ _("QR yorliqlar") }} ({{ labels|length }})</title>
+<style>
+    @page { size: A4; margin: 8mm; }
+    * { box-sizing: border-box; }
+    html { background: #e5e7eb; }
+    body { margin: 0; font-family: Arial, Helvetica, sans-serif; color: #000; }
+    /* Yorliq o'lchamlari: kichik / o'rta / katta */
+    body { --w: 70mm; --h: 36mm; --fs: 9pt; --inv: 13pt; }
+    body.size-s { --w: 50mm; --h: 26mm; --fs: 6.5pt; --inv: 9.5pt; }
+    body.size-l { --w: 100mm; --h: 50mm; --fs: 11pt; --inv: 17pt; }
+    .toolbar {
+        position: sticky; top: 0; z-index: 5; display: flex; flex-wrap: wrap; gap: 8px; align-items: center;
+        padding: 10px 16px; background: #111827; color: #e5e7eb; font: 14px/1.3 system-ui, sans-serif;
+    }
+    .toolbar button, .toolbar a {
+        font: inherit; color: #fff; background: #374151; border: 0; border-radius: 6px; padding: 7px 12px;
+        cursor: pointer; text-decoration: none;
+    }
+    .toolbar button.primary { background: #4f46e5; }
+    .toolbar button.on { outline: 2px solid #a5b4fc; }
+    .toolbar .count { margin-left: auto; color: #9ca3af; }
+    .warn { background: #fef3c7; color: #92400e; padding: 8px 16px; font: 13px/1.4 system-ui, sans-serif; border-bottom: 1px solid #fcd34d; }
+    .warn a { color: #92400e; font-weight: 600; }
+    .page { width: 194mm; margin: 12px auto; padding: 4mm; background: #fff; box-shadow: 0 2px 12px rgba(0,0,0,.15);
+            display: flex; flex-wrap: wrap; gap: 2mm; align-content: flex-start; }
+    .label {
+        width: var(--w); height: var(--h); border: 1px dashed #9ca3af; border-radius: 1.5mm;
+        display: flex; gap: 1.5mm; padding: 1.5mm; overflow: hidden; page-break-inside: avoid; break-inside: avoid;
+    }
+    .label .qr { height: 100%; aspect-ratio: 1; flex-shrink: 0; }
+    .label .qr svg { display: block; width: 100%; height: 100%; }
+    .label .txt { min-width: 0; display: flex; flex-direction: column; justify-content: center; font-size: var(--fs); line-height: 1.2; }
+    .label .org { font-weight: bold; text-transform: uppercase; font-size: calc(var(--fs) * .9); overflow: hidden; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; }
+    .label .inv { font-weight: bold; font-size: var(--inv); margin: .6mm 0; overflow-wrap: anywhere; }
+    .label .model { overflow: hidden; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; }
+    .label .sn { color: #374151; overflow-wrap: anywhere; }
+    .empty { padding: 40px; text-align: center; font: 15px system-ui, sans-serif; color: #6b7280; width: 100%; }
+    @media print {
+        html { background: #fff; }
+        .toolbar, .warn { display: none; }
+        .page { width: auto; margin: 0; padding: 0; box-shadow: none; }
+    }
+    @media screen and (max-width: 820px) { .page { width: auto; margin: 0; } }
+</style>
+</head>
+<body class="size-m">
+<div class="toolbar">
+    <button type="button" class="primary" onclick="window.print()">🖨 {{ _("Chop etish") }}</button>
+    <span>{{ _("O'lcham:") }}</span>
+    <button type="button" data-size="s">{{ _("Kichik") }} 50×26</button>
+    <button type="button" data-size="m">{{ _("O'rta") }} 70×36</button>
+    <button type="button" data-size="l">{{ _("Katta") }} 100×50</button>
+    <span class="count">{{ _("{0} ta yorliq", labels|length) }}</span>
+</div>
+{% if local_warn %}
+<div class="warn">
+    {{ _("Diqqat: QR kodlardagi manzil ({0}) faqat shu kompyuterda ochiladi — telefonda skanerlansa ishlamaydi.", base) }}
+    {% if user.role == 'admin' %}<a href="/admin/sozlamalar" target="_blank">{{ _("Sozlamalarda tizim manzilini kiriting") }}</a>{% else %}{{ _("Administratorga murojaat qiling.") }}{% endif %}
+</div>
+{% endif %}
+{% if jami > limit %}
+<div class="warn">{{ _("Juda ko'p qurilma tanlandi: {0} tadan faqat birinchi {1} tasi ko'rsatildi. Filtr bilan kamaytiring.", jami, limit) }}</div>
+{% endif %}
+
+<div class="page">
+    {% for q, svg in labels %}
+    <div class="label">
+        <div class="qr">{{ svg }}</div>
+        <div class="txt">
+            {% if soz.org_nomi %}<div class="org">{{ soz.org_nomi }}</div>{% endif %}
+            <div class="inv">{{ q.inventar_raqami }}</div>
+            <div class="model">{{ q.turi }} {{ q.modeli }}</div>
+            <div class="sn">S/N: {{ q.seria_raqami }}</div>
+        </div>
+    </div>
+    {% else %}
+    <div class="empty">{{ _("Qurilma topilmadi") }}</div>
+    {% endfor %}
+</div>
+<script>
+(function () {
+    var KEY = 'labelSize';
+    function set(s) {
+        document.body.className = 'size-' + s;
+        document.querySelectorAll('[data-size]').forEach(function (b) { b.classList.toggle('on', b.dataset.size === s); });
+        try { localStorage.setItem(KEY, s); } catch (e) {}
+    }
+    document.querySelectorAll('[data-size]').forEach(function (b) { b.addEventListener('click', function () { set(b.dataset.size); }); });
+    var saved = 'm';
+    try { saved = localStorage.getItem(KEY) || 'm'; } catch (e) {}
+    set(/^[sml]$/.test(saved) ? saved : 'm');
+})();
+</script>
+</body>
+</html>

@@ -1,0 +1,61 @@
+{% extends "base.html" %}
+{% block title %}{{ _("Sozlamalar") }} - {{ _("IT Qurilmalar Taqsimot Tizimi") }}{% endblock %}
+{% block content %}
+<div class="page-header">
+    <h1 class="page-title">{{ _("Sozlamalar") }}</h1>
+    <div class="header-actions">
+        <a href="/admin" class="btn btn-secondary">{{ icon('arrow-left') }}{{ _("Admin panel") }}</a>
+    </div>
+</div>
+
+{% if msg %}
+<div class="alert {{ 'alert-error' if request.query_params.get('kind') == 'error' else 'alert-success' }}">{{ _(msg) }}</div>
+{% endif %}
+
+<div class="card settings-form">
+    <form method="post" action="/admin/sozlamalar" class="form-grid">
+        <div class="form-group form-group-section">
+            <label>{{ _("Tashkilot") }}</label>
+            <small class="form-hint">{{ _("Dalolatnoma va QR yorliqlarda ko'rsatiladi.") }}</small>
+        </div>
+        <div class="form-group">
+            <label for="org_nomi">{{ _("Tashkilot nomi") }}</label>
+            <input type="text" id="org_nomi" name="org_nomi" value="{{ soz.org_nomi }}" maxlength="500" placeholder="{{ _('Masalan: Namuna MChJ') }}">
+        </div>
+        <div class="form-group">
+            <label for="org_bolim">{{ _("Bo'lim (IT xizmati)") }}</label>
+            <input type="text" id="org_bolim" name="org_bolim" value="{{ soz.org_bolim }}" maxlength="500" placeholder="{{ _('Masalan: Axborot texnologiyalari bo\'limi') }}">
+        </div>
+        <div class="form-group">
+            <label for="shahar">{{ _("Shahar / joy") }}</label>
+            <input type="text" id="shahar" name="shahar" value="{{ soz.shahar }}" maxlength="500" placeholder="{{ _('Masalan: Toshkent sh.') }}">
+        </div>
+
+        <div class="form-group form-group-section">
+            <label>{{ _("Dalolatnoma") }}</label>
+            <small class="form-hint">{{ _("IT xizmati tomonidan imzolovchi shaxs (qurilmani topshiruvchi yoki qabul qiluvchi).") }}</small>
+        </div>
+        <div class="form-group">
+            <label for="topshiruvchi_lavozim">{{ _("Lavozimi") }}</label>
+            <input type="text" id="topshiruvchi_lavozim" name="topshiruvchi_lavozim" value="{{ soz.topshiruvchi_lavozim }}" maxlength="500" placeholder="{{ _('Masalan: IT bo\'limi boshlig\'i') }}">
+        </div>
+        <div class="form-group">
+            <label for="topshiruvchi_fio">{{ _("F.I.Sh.") }}</label>
+            <input type="text" id="topshiruvchi_fio" name="topshiruvchi_fio" value="{{ soz.topshiruvchi_fio }}" maxlength="500">
+        </div>
+
+        <div class="form-group form-group-section">
+            <label for="tizim_manzili">{{ _("Tizim manzili (QR kodlar uchun)") }}</label>
+            <input type="text" id="tizim_manzili" name="tizim_manzili" value="{{ soz.tizim_manzili }}" maxlength="500" placeholder="{{ joriy_manzil }}" style="max-width: 420px">
+            <small class="form-hint">{{ _("QR kod skanerlanganda telefonda ochiladigan manzil, masalan https://192.168.1.10. Bo'sh bo'lsa — yorliqlar chop etilgan sahifa manzili ishlatiladi.") }}</small>
+            {% if not soz.tizim_manzili and ('localhost' in joriy_manzil or '127.0.0.1' in joriy_manzil) %}
+            <small class="form-hint settings-warn">{{ _("Diqqat: hozirgi manzil (localhost) faqat shu kompyuterda ochiladi — QR kodlar telefonda ishlamaydi. Server IP manzilini kiriting.") }}</small>
+            {% endif %}
+        </div>
+
+        <div class="form-actions">
+            <button type="submit" class="btn btn-primary">{{ icon('save') }}{{ _("Saqlash") }}</button>
+        </div>
+    </form>
+</div>
+{% endblock %}
