@@ -51,16 +51,24 @@ def env_bool(name: str, default: bool = False) -> bool:
 
 
 # ---------- Tarmoq ----------
-def lan_ips() -> list:
-    """Kompyuterning tarmoqdagi IP manzillari (brauzer manzili va sertifikat uchun)."""
-    ips = set()
+def primary_ip():
+    """Asosiy tarmoq IP manzili (standart marshrut qaysi adapterdan o'tsa) yoki None."""
     try:
         s = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
         s.connect(("10.255.255.255", 1))  # paket yuborilmaydi — faqat marshrut tanlanadi
-        ips.add(s.getsockname()[0])
+        ip = s.getsockname()[0]
         s.close()
+        return None if ip.startswith("127.") else ip
     except OSError:
-        pass
+        return None
+
+
+def lan_ips() -> list:
+    """Kompyuterning tarmoqdagi barcha IP manzillari (sertifikat uchun)."""
+    ips = set()
+    p = primary_ip()
+    if p:
+        ips.add(p)
     try:
         for ip in socket.gethostbyname_ex(socket.gethostname())[2]:
             ips.add(ip)
@@ -87,7 +95,7 @@ def check_port(host: str, port: int) -> None:
             print("  3) Boshqa port ishlating, masalan:  ./start.sh --ssl --port 8443")
         sys.exit(1)
     except OSError:
-        print(f"\nXATO: {port}-port band — boshqa dastur ishlatmoqda (yoki server allaqachon ishlayapti).")
+        print(f"\nXATO: {port}-port band - boshqa dastur ishlatmoqda (yoki server allaqachon ishlayapti).")
         print("Boshqa port tanlang, masalan:  --port 8080")
         sys.exit(1)
     finally:
@@ -176,7 +184,7 @@ def _find_openssl():
 def _cert_with_openssl(cert_path, key_path, cn, names, ips):
     exe = _find_openssl()
     if not exe:
-        print("\nXATO: sertifikat yaratib bo'lmadi — `cryptography` kutubxonasi ham, `openssl` ham topilmadi.")
+        print("\nXATO: sertifikat yaratib bo'lmadi - `cryptography` kutubxonasi ham, `openssl` ham topilmadi.")
         print("Yechim:  python -m pip install cryptography   (yoki start.bat / start.sh orqali ishga tushiring)")
         sys.exit(1)
     san = ",".join([f"DNS:{n}" for n in names] + [f"IP:{i}" for i in ips])
@@ -212,6 +220,33 @@ def start_redirect_server(host: str, http_port: int, https_port: int) -> None:
     check_port(host, http_port)
     server = uvicorn.Server(uvicorn.Config(redirect_app, host=host, port=http_port, log_level="warning"))
     threading.Thread(target=server.run, daemon=True).start()
+
+
+def enable_console_colors():
+    """Windows konsolida rangli loglar ko'rinishi uchun ANSI (VT) rejimini yoqadi.
+
+    Eski cmd.exe oynasida bu rejim o'chiq bo'lsa, loglarda "←[32mINFO←[0m" kabi
+    tushunarsiz belgilar chiqadi. Yoqib bo'lmasa — ranglar o'chiriladi (False).
+    Linux/macOS'da None — uvicorn o'zi aniqlaydi.
+    """
+    if os.name != "nt":
+        return None
+    if not sys.stdout.isatty():
+        return False  # faylga yozilayotgan log — ranglar kerak emas
+    try:
+        import ctypes
+        from ctypes import wintypes
+        kernel32 = ctypes.windll.kernel32
+        handle = kernel32.GetStdHandle(-11)  # STD_OUTPUT_HANDLE
+        mode = wintypes.DWORD()
+        if not kernel32.GetConsoleMode(handle, ctypes.byref(mode)):
+            return False
+        ENABLE_VIRTUAL_TERMINAL_PROCESSING = 0x0004
+        if mode.value & ENABLE_VIRTUAL_TERMINAL_PROCESSING:
+            return True
+        return bool(kernel32.SetConsoleMode(handle, mode.value | ENABLE_VIRTUAL_TERMINAL_PROCESSING))
+    except Exception:
+        return False
 
 
 # ---------- Asosiy ----------
@@ -258,15 +293,26 @@ def main() -> None:
 
     scheme = "https" if args.ssl else "http"
     suffix = "" if (args.ssl and public_port == 443) or (not args.ssl and public_port == 80) else f":{public_port}"
+    other_ips = []
     if in_docker:
         hosts = ["localhost"]  # konteyner ichki IP'lari tashqaridan ochilmaydi
+    elif args.host in ("127.0.0.1", "localhost"):
+        hosts = ["127.0.0.1"]
+    elif args.host in ("0.0.0.0", ""):
+        main_ip = primary_ip()
+        hosts = ["localhost"] + ([main_ip] if main_ip else [])
+        # Virtual adapterlar (WSL, VirtualBox, VMware) manzillari — alohida, qisqa qatorda
+        other_ips = [ip for ip in lan_ips() if ip != main_ip]
     else:
-        hosts = ["127.0.0.1"] if args.host in ("127.0.0.1", "localhost") else (
-            ["localhost"] + lan_ips() if args.host in ("0.0.0.0", "") else [args.host])
+        hosts = [args.host]
+    use_colors = enable_console_colors()
     print("=" * 60)
     print("  IT Qurilmalar Taqsimot Tizimi")
-    for h in hosts:
-        print(f"  Brauzerda oching:  {scheme}://{h}{suffix}")
+    print(f"  Shu kompyuterda:             {scheme}://{hosts[0]}{suffix}")
+    for h in hosts[1:]:
+        print(f"  Tarmoqdagi kompyuterlardan:  {scheme}://{h}{suffix}")
+    if other_ips:
+        print("  (boshqa adapterlar: " + ", ".join(other_ips) + ")")
     if args.ssl and args.redirect_http:
         print(f"  HTTP ({args.http_port}-port) -> HTTPS ga yo'naltiriladi")
     if args.ssl and not args.cert:
@@ -289,6 +335,7 @@ def main() -> None:
         proxy_headers=True,
         forwarded_allow_ips=os.environ.get("FORWARDED_ALLOW_IPS", "127.0.0.1"),
         log_level=os.environ.get("LOG_LEVEL", "info"),
+        use_colors=use_colors,
     )
 
 

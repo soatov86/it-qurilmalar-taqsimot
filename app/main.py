@@ -173,7 +173,7 @@ def init_admin():
         if db.query(models.User).count() == 0:
             password = os.environ.get("ADMIN_PASSWORD") or "admin"
             if password == "admin":
-                print("OGOHLANTIRISH: standart admin/admin yaratildi — kirgach parolni almashtiring "
+                print("OGOHLANTIRISH: standart admin/admin yaratildi - kirgach parolni almashtiring "
                       "(yoki birinchi ishga tushirishda ADMIN_PASSWORD muhit o'zgaruvchisini bering).")
             admin = models.User(
                 login="admin",

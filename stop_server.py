@@ -7,7 +7,7 @@ BASE = os.path.dirname(os.path.abspath(__file__))
 pid_file = os.path.join(BASE, "server.pid")
 
 if not os.path.exists(pid_file):
-    print("server.pid topilmadi — server fon rejimida ishga tushirilmagan")
+    print("server.pid topilmadi - server fon rejimida ishga tushirilmagan")
 else:
     with open(pid_file) as f:
         pid = f.read().strip()
