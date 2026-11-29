@@ -27,3 +27,7 @@ check_*.py
 seed_bulk.py
 add_*.py
 taqsimot_all.py
+logo-*.png
+logo-*.jpg
+logo-*.webp
+logo-*.gif

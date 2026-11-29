@@ -40,6 +40,8 @@ AMAL_LABELS = {
     "zaxira_ochirish": "Zaxirani o'chirish",
     "zaxira_yuklash": "Zaxirani yuklab olish",
     "sql": "SQL so'rov",
+    "inv_yakunlash": "Inventarizatsiyani yakunlash",
+    "inv_ochish": "Inventarizatsiyani qayta ochish",
 }
 
 OBYEKT_LABELS = {
@@ -51,6 +53,7 @@ OBYEKT_LABELS = {
     "sozlama": "Sozlamalar",
     "baza": "Ma'lumotlar bazasi",
     "zaxira": "Zaxira nusxa",
+    "inventarizatsiya": "Inventarizatsiya",
 }
 
 # Ustun nomi -> ko'rinadigan nom (i18n lug'atidagi kalitlar)
@@ -90,6 +93,11 @@ FIELD_LABELS = {
     "tizim_manzili": "Tizim manzili (QR kodlar uchun)",
     "logo": "Logotip",
     "zaxira_kodlar_yangi": "Yangi zaxira kodlar yaratildi",
+    "kutilgan": "Kutilgan qurilmalar",
+    "topildi": "Topildi",
+    "topilmadi": "Topilmadi",
+    "kutilmagan": "Ro'yxatda yo'q edi",
+    "filtr": "Ro'yxat",
     # AD / LDAP sozlamalari
     "ldap_yoqilgan": "AD/LDAP orqali kirishni yoqish",
     "ldap_rejim": "Server turi",

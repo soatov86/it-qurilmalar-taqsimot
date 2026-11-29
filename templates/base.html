@@ -45,7 +45,7 @@
     <link rel="preconnect" href="https://fonts.googleapis.com">
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
     <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap">
-    <link rel="stylesheet" href="/static/style.css?v=52">
+    <link rel="stylesheet" href="/static/style.css?v=54">
     <script src="/static/js/table-tools.js?v=13"></script>
     <script src="/static/js/autocomplete.js?v=1"></script>
 </head>
@@ -86,7 +86,7 @@
             {% if perms.qurilmalar.view %}
             <a href="/qurilmalar" class="nav-item {{ 'active' if '/qurilmalar' in request.url.path }}">{{ icon('package') }}{{ _("Qurilmalar") }}</a>
             {% endif %}
-            {% if perms.taqsimot.view or perms.tarix.view %}
+            {% if perms.taqsimot.view or perms.tarix.view or perms.inventarizatsiya.view %}
             <div class="nav-section">{{ _("Taqsimot") }}</div>
             {% endif %}
             {% if perms.taqsimot.view %}
@@ -94,6 +94,9 @@
             {% endif %}
             {% if perms.tarix.view %}
             <a href="/taqsimot/tarix" class="nav-item {{ 'active' if request.url.path == '/taqsimot/tarix' }}">{{ icon('history') }}{{ _("Qurilmalar tarixi") }}</a>
+            {% endif %}
+            {% if perms.inventarizatsiya.view %}
+            <a href="/inventarizatsiya" class="nav-item {{ 'active' if request.url.path.startswith('/inventarizatsiya') }}">{{ icon('scan') }}{{ _("Inventarizatsiya") }}</a>
             {% endif %}
             {% if user.role == 'admin' %}
             <div class="nav-section">{{ _("Boshqaruv") }}</div>

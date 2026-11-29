@@ -1,0 +1,125 @@
+{% extends "base.html" %}
+{% block title %}{{ _("Inventarizatsiya") }} - {{ _("IT Qurilmalar Taqsimot Tizimi") }}{% endblock %}
+{% block content %}
+<div class="page-header">
+    <h1 class="page-title">{{ _("Inventarizatsiya") }}</h1>
+    <div class="header-actions">
+        {% if can_add and not ochiq %}
+        <button type="button" class="btn btn-primary" onclick="document.getElementById('inv-modal').classList.remove('hidden')">{{ icon('plus') }}{{ _("Yangi inventarizatsiya") }}</button>
+        {% endif %}
+    </div>
+</div>
+
+<p class="page-hint">{{ _("Qurilmalar joyida borligini tekshirish: ro'yxat tuziladi, so'ng QR yorliq, inventar yoki seria raqami skanerlanadi. Oxirida qaysi qurilma topilmagani ko'rinadi.") }}</p>
+
+{% if msg %}
+<div class="alert {{ 'alert-error' if request.query_params.get('kind') == 'error' else 'alert-success' }}">{{ _(msg) }}</div>
+{% endif %}
+
+{% if ochiq %}{% set s = stats[ochiq.id] %}
+<div class="card inv-active">
+    <div class="inv-active-head">
+        <div>
+            <span class="badge badge-band">{{ _("Davom etmoqda") }}</span>
+            <h2><a href="/inventarizatsiya/{{ ochiq.id }}">{{ ochiq.nomi }}</a></h2>
+            <small class="form-hint">{{ _("Boshlangan:") }} {{ ochiq.boshlangan|vaqt }} · {{ filtr_text[ochiq.id] }}</small>
+        </div>
+        <div class="inv-active-actions">
+            {% if perms.inventarizatsiya.edit %}<a href="/inventarizatsiya/{{ ochiq.id }}/skaner" class="btn btn-primary btn-lg">{{ icon('scan') }}{{ _("Skanerlash") }}</a>{% endif %}
+            <a href="/inventarizatsiya/{{ ochiq.id }}" class="btn btn-secondary">{{ icon('table') }}{{ _("Natijalar") }}</a>
+        </div>
+    </div>
+    <div class="inv-progress" title="{{ s.foiz }}%"><span style="width: {{ s.foiz }}%"></span></div>
+    <div class="inv-counts">
+        <span><strong>{{ s.topildi }}</strong> / {{ s.kutilgan }} {{ _("topildi") }} ({{ s.foiz }}%)</span>
+        <span>{{ _("Qoldi:") }} <strong>{{ s.topilmadi }}</strong></span>
+        {% if s.kutilmagan %}<span class="warn">{{ _("Ro'yxatda yo'q edi:") }} <strong>{{ s.kutilmagan }}</strong></span>{% endif %}
+    </div>
+</div>
+{% endif %}
+
+<div class="card">
+    <h2>{{ _("Barcha inventarizatsiyalar") }}</h2>
+    <div class="table-wrapper">
+    <table class="table">
+        <thead>
+            <tr>
+                <th>{{ _("Nomi") }}</th>
+                <th>{{ _("Holat") }}</th>
+                <th>{{ _("Boshlangan") }}</th>
+                <th>{{ _("Yakunlangan") }}</th>
+                <th class="num">{{ _("Kutilgan") }}</th>
+                <th class="num">{{ _("Topildi") }}</th>
+                <th class="num">{{ _("Topilmadi") }}</th>
+                <th class="num">{{ _("Ro'yxatda yo'q edi") }}</th>
+                <th>{{ _("Kim boshladi") }}</th>
+            </tr>
+        </thead>
+        <tbody>
+            {% for i in invs %}{% set s = stats[i.id] %}
+            <tr>
+                <td><a href="/inventarizatsiya/{{ i.id }}"><strong>{{ i.nomi }}</strong></a><br><small class="form-hint">{{ filtr_text[i.id] }}</small></td>
+                <td>{% if i.holat == 'ochiq' %}<span class="badge badge-band">{{ _("Davom etmoqda") }}</span>{% else %}<span class="badge badge-bosh">{{ _("Yakunlangan") }}</span>{% endif %}</td>
+                <td class="nowrap">{{ i.boshlangan|vaqt }}</td>
+                <td class="nowrap">{{ i.yakunlangan|vaqt }}</td>
+                <td class="num">{{ s.kutilgan }}</td>
+                <td class="num">{{ s.topildi }} <small class="form-hint">({{ s.foiz }}%)</small></td>
+                <td class="num">{% if s.topilmadi %}<strong class="{{ 'text-danger' if i.holat != 'ochiq' }}">{{ s.topilmadi }}</strong>{% else %}0{% endif %}</td>
+                <td class="num">{{ s.kutilmagan }}</td>
+                <td>{{ i.created_by_user.login if i.created_by_user else '—' }}</td>
+            </tr>
+            {% else %}
+            <tr><td colspan="9" class="empty-text">{{ _("Hali inventarizatsiya o'tkazilmagan") }}</td></tr>
+            {% endfor %}
+        </tbody>
+    </table>
+    </div>
+</div>
+
+{% if can_add and not ochiq %}
+<div id="inv-modal" class="modal hidden">
+    <div class="modal-content card">
+        <h2>{{ _("Yangi inventarizatsiya") }}</h2>
+        <form method="post" action="/inventarizatsiya/create" class="form-grid" onsubmit="this.querySelector('[type=submit]').disabled = true">
+            <div class="form-group form-full">
+                <label for="inv-nomi">{{ _("Nomi *") }}</label>
+                <input type="text" id="inv-nomi" name="nomi" required maxlength="150" value="{{ _('Inventarizatsiya {0}', bugun) }}">
+            </div>
+            <div class="form-group">
+                <label for="inv-qamrov">{{ _("Qaysi qurilmalar") }}</label>
+                <select id="inv-qamrov" name="qamrov">
+                    {% for k, v in qamrov.items() %}<option value="{{ k }}">{{ _(v) }}</option>{% endfor %}
+                </select>
+            </div>
+            <div class="form-group">
+                <label for="inv-bolim">{{ _("Bo'lim") }}</label>
+                <select id="inv-bolim" name="bolim">
+                    <option value="">{{ _("Barcha bo'limlar") }}</option>
+                    {% for b in bolimlar %}<option value="{{ b }}">{{ b }}</option>{% endfor %}
+                </select>
+                <small class="form-hint">{{ _("Bo'lim tanlansa — faqat shu bo'lim xodimlaridagi qurilmalar.") }}</small>
+            </div>
+            <div class="form-group form-full">
+                <label>{{ _("Turlari") }} <small class="form-hint">{{ _("(hech biri tanlanmasa — hammasi)") }}</small></label>
+                <div class="check-grid">
+                    {% for t in turlar %}<label class="check-label"><input type="checkbox" name="turi" value="{{ t }}"> {{ t }}</label>{% endfor %}
+                </div>
+            </div>
+            <div class="form-group form-full">
+                <label for="inv-izoh">{{ _("Izoh") }}</label>
+                <textarea id="inv-izoh" name="izoh" rows="2" maxlength="2000" placeholder="{{ _('Ixtiyoriy') }}"></textarea>
+            </div>
+            <p class="form-hint form-full">{{ _("Hisobdan chiqarilgan qurilmalar ro'yxatga kirmaydi. Boshlangandan keyin qo'shilgan yoki ro'yxatda bo'lmagan qurilma skanerlansa, \"ro'yxatda yo'q edi\" deb alohida ko'rsatiladi.") }}</p>
+            <div class="form-actions">
+                <button type="submit" class="btn btn-primary">{{ icon('play') }}{{ _("Boshlash") }}</button>
+                <button type="button" class="btn btn-secondary" onclick="document.getElementById('inv-modal').classList.add('hidden')">{{ _("Bekor qilish") }}</button>
+            </div>
+        </form>
+    </div>
+</div>
+<script>
+document.getElementById('inv-modal').addEventListener('click', function (e) { if (e.target === this) this.classList.add('hidden'); });
+document.addEventListener('keydown', function (e) { if (e.key === 'Escape') document.getElementById('inv-modal').classList.add('hidden'); });
+</script>
+{% endif %}
+{% endblock %}

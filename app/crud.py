@@ -78,7 +78,7 @@ def delete_user(db: Session, user: models.User):
     # FK pragma ON bo'lgani uchun, user o'chirilishidan oldin unga ishorali
     # created_by/updated_by havolalarni nolga tushiramiz (permissions ORM
     # cascade="all, delete-orphan" bilan avtomatik o'chadi).
-    for model in (models.Xodim, models.Qurilma, models.Taqsimot, models.User):
+    for model in (models.Xodim, models.Qurilma, models.Taqsimot, models.User, models.Inventarizatsiya):
         db.query(model).filter(model.created_by == user.id).update(
             {"created_by": None}, synchronize_session=False
         )
@@ -351,6 +351,9 @@ def delete_qurilma(db: Session, qurilma: models.Qurilma):
     # Tarixi (taqsimot yozuvlari) bor qurilmani o'chirish mumkin emas
     if db.query(models.Taqsimot).filter(models.Taqsimot.qurilma_id == qurilma.id).count() > 0:
         raise HTTPException(400, "Bu qurilmaning taqsimot tarixi bor. Avval tarix yozuvlarini o'chiring.")
+    # Inventarizatsiya hisobotlarida qurilma nusxasi qoladi, faqat havola uziladi
+    I = models.InventarizatsiyaQator
+    db.query(I).filter(I.qurilma_id == qurilma.id).update({"qurilma_id": None}, synchronize_session=False)
     db.delete(qurilma)
     db.commit()
 

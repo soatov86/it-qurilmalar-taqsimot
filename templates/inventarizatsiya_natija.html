@@ -1,0 +1,127 @@
+{% extends "base.html" %}
+{% block title %}{{ inv.nomi }} - {{ _("Inventarizatsiya") }}{% endblock %}
+{% block footer %}{% endblock %}
+{% block content %}
+{% set ochiq = inv.holat == 'ochiq' %}
+{% set joriy = request.url.path ~ (('?' ~ request.url.query) if request.url.query else '') %}
+<div class="page-header">
+    <h1 class="page-title">{{ inv.nomi }}
+        {% if ochiq %}<span class="badge badge-band">{{ _("Davom etmoqda") }}</span>{% else %}<span class="badge badge-bosh">{{ _("Yakunlangan") }}</span>{% endif %}</h1>
+    <div class="header-actions">
+        <a href="/inventarizatsiya" class="btn btn-secondary">{{ icon('arrow-left') }}{{ _("Barcha inventarizatsiyalar") }}</a>
+        {% if ochiq and can_edit %}<a href="/inventarizatsiya/{{ inv.id }}/skaner" class="btn btn-primary">{{ icon('scan') }}{{ _("Skanerlash") }}</a>{% endif %}
+        <a href="/inventarizatsiya/{{ inv.id }}/excel" data-export="1" class="btn btn-info">{{ icon('download') }}{{ _("Excelga eksport") }}</a>
+    </div>
+</div>
+
+<p class="page-hint">{{ _("Boshlangan:") }} {{ inv.boshlangan|vaqt }}{% if inv.yakunlangan %} · {{ _("Yakunlangan:") }} {{ inv.yakunlangan|vaqt }}{% endif %} · {{ filtr_text }}{% if inv.created_by_user %} · {{ inv.created_by_user.login }}{% endif %}{% if inv.izoh %}<br>{{ inv.izoh }}{% endif %}</p>
+
+{% if msg %}
+<div class="alert {{ 'alert-error' if request.query_params.get('kind') == 'error' else 'alert-success' }}">{{ _(msg) }}</div>
+{% endif %}
+
+<div class="stats-grid inv-stats">
+    <a class="stat-card stat-primary" href="/inventarizatsiya/{{ inv.id }}">
+        <div class="stat-body">
+            <div class="stat-number">{{ st.kutilgan }}</div>
+            <div class="stat-label">{{ _("Kutilgan") }}</div>
+            <div class="stat-foot">{{ _("Ro'yxatdagi qurilmalar") }}</div>
+        </div>
+        <span class="stat-icon">{{ icon('package') }}</span>
+    </a>
+    <a class="stat-card stat-success" href="?f0={{ _(natija_labels.topildi)|urlencode }}">
+        <div class="stat-body">
+            <div class="stat-number">{{ st.topildi }}</div>
+            <div class="stat-label">{{ _("Topildi") }}</div>
+            <div class="stat-foot">{{ st.foiz }}%</div>
+        </div>
+        <span class="stat-icon">{{ icon('check-circle') }}</span>
+    </a>
+    <a class="stat-card {{ 'stat-warning' if ochiq else 'stat-danger' }}" href="?f0={{ _(natija_labels.topilmadi)|urlencode }}">
+        <div class="stat-body">
+            <div class="stat-number">{{ st.topilmadi }}</div>
+            <div class="stat-label">{{ _("Hali topilmagan") if ochiq else _("Topilmadi") }}</div>
+            <div class="stat-foot">{{ _("Ro'yxatda bor, skanerlanmagan") }}</div>
+        </div>
+        <span class="stat-icon">{{ icon('x-circle') }}</span>
+    </a>
+    <a class="stat-card stat-info" href="?f0={{ _(natija_labels.kutilmagan)|urlencode }}">
+        <div class="stat-body">
+            <div class="stat-number">{{ st.kutilmagan }}</div>
+            <div class="stat-label">{{ _("Ro'yxatda yo'q edi") }}</div>
+            <div class="stat-foot">{{ _("Skanerlandi, lekin kutilmagan") }}</div>
+        </div>
+        <span class="stat-icon">{{ icon('alert') }}</span>
+    </a>
+</div>
+<div class="inv-progress inv-progress-lg" title="{{ st.foiz }}%"><span style="width: {{ st.foiz }}%"></span></div>
+
+<div class="card">
+    <table class="table table-data" id="table-inv" data-server="1" data-total="{{ pg.total }}" data-page="{{ pg.page }}" data-per="{{ pg.per }}">
+        <thead>
+            <tr>
+                <th><span class="col-name">{{ _("Natija") }}</span><input type="text" class="col-filter" placeholder="{{ _('Filtr') }}" autocomplete="off"></th>
+                <th><span class="col-name">{{ _("Inventar raqami") }}</span><input type="text" class="col-filter" placeholder="{{ _('Filtr') }}" autocomplete="off"></th>
+                <th><span class="col-name">{{ _("Turi") }}</span><input type="text" class="col-filter" placeholder="{{ _('Filtr') }}" autocomplete="off"></th>
+                <th><span class="col-name">{{ _("Modeli") }}</span><input type="text" class="col-filter" placeholder="{{ _('Filtr') }}" autocomplete="off"></th>
+                <th><span class="col-name">{{ _("Seria raqami") }}</span><input type="text" class="col-filter" placeholder="{{ _('Filtr') }}" autocomplete="off"></th>
+                <th><span class="col-name">{{ _("Kimda edi") }}</span><input type="text" class="col-filter" placeholder="{{ _('Filtr') }}" autocomplete="off"></th>
+                <th><span class="col-name">{{ _("Bo'lim") }}</span><input type="text" class="col-filter" placeholder="{{ _('Filtr') }}" autocomplete="off"></th>
+                <th><span class="col-name">{{ _("Topilgan vaqti") }}</span><input type="text" class="col-filter" placeholder="{{ _('Filtr') }}" autocomplete="off"></th>
+                <th><span class="col-name">{{ _("Kim topdi") }}</span><input type="text" class="col-filter" placeholder="{{ _('Filtr') }}" autocomplete="off"></th>
+                <th><span class="col-name">{{ _("Joy") }}</span><input type="text" class="col-filter" placeholder="{{ _('Filtr') }}" autocomplete="off"></th>
+                {% if ochiq and can_edit %}<th>{{ _("Amallar") }}</th>{% endif %}
+            </tr>
+        </thead>
+        <tbody>
+            {% for r in pg.items %}{% set n = natija(r) %}
+            <tr>
+                <td><span class="badge inv-n-{{ 'kutilmoqda' if (n == 'topilmadi' and ochiq) else n }}">{{ _(natija_labels[n]) }}</span></td>
+                <td>{% if r.qurilma_id %}<a href="/q/{{ r.qurilma_id }}"><strong>{{ r.inventar_raqami }}</strong></a>{% else %}<strong>{{ r.inventar_raqami }}</strong>{% endif %}</td>
+                <td>{{ r.turi }}</td>
+                <td>{{ r.modeli }}</td>
+                <td>{{ r.seria_raqami }}</td>
+                <td>{{ r.xodim or (_("Omborda") if r.status == 'qaytarilgan' else (_("Hisobdan chiqarilgan") if r.status == 'hisobdan_chiqarilgan' else '—')) }}</td>
+                <td>{{ r.bolim or '—' }}</td>
+                <td class="nowrap">{{ r.topildi|vaqt }}</td>
+                <td>{{ r.topgan or '—' }}</td>
+                <td>{{ r.joy or '—' }}</td>
+                {% if ochiq and can_edit %}
+                <td class="actions-cell">
+                    {% if r.topildi %}
+                    <form method="post" action="/inventarizatsiya/{{ inv.id }}/qator/{{ r.id }}/bekor?next={{ joriy|urlencode }}" class="inline-form"
+                          onsubmit="return confirm(t('Belgini bekor qilasizmi?'))">
+                        <button type="submit" class="btn btn-sm btn-secondary" title="{{ _('Belgini bekor qilish') }}" aria-label="{{ _('Belgini bekor qilish') }}">{{ icon('rotate') }}</button>
+                    </form>
+                    {% endif %}
+                </td>
+                {% endif %}
+            </tr>
+            {% else %}
+            <tr><td colspan="11" class="empty-text">{{ _("Hech narsa topilmadi") }}</td></tr>
+            {% endfor %}
+        </tbody>
+    </table>
+</div>
+
+{% if can_edit or can_delete %}
+<div class="inv-footer-actions">
+    {% if ochiq and can_edit %}
+    <form method="post" action="/inventarizatsiya/{{ inv.id }}/yakunlash" class="inline-form"
+          onsubmit="return confirm(t('Inventarizatsiyani yakunlaysizmi? Topilmagan {0} ta qurilma hisobotda “topilmadi” bo\'lib qoladi.', '{{ st.topilmadi }}'))">
+        <button type="submit" class="btn btn-success">{{ icon('check-circle') }}{{ _("Yakunlash") }}</button>
+    </form>
+    {% elif can_edit and not boshqa_ochiq %}
+    <form method="post" action="/inventarizatsiya/{{ inv.id }}/ochish" class="inline-form">
+        <button type="submit" class="btn btn-secondary">{{ icon('rotate') }}{{ _("Qayta ochish") }}</button>
+    </form>
+    {% endif %}
+    {% if can_delete %}
+    <form method="post" action="/inventarizatsiya/{{ inv.id }}/delete" class="inline-form"
+          onsubmit="return confirm(t('Inventarizatsiya va uning natijalari o\'chirilsinmi? Buni qaytarib bo\'lmaydi.'))">
+        <button type="submit" class="btn btn-danger">{{ icon('trash') }}{{ _("O'chirish") }}</button>
+    </form>
+    {% endif %}
+</div>
+{% endif %}
+{% endblock %}

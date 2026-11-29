@@ -1539,7 +1539,7 @@ td.inline-form { display: table-cell; }
 }
 .audit-qoshish, .audit-berish, .audit-kirish, .audit-zaxira, .audit-tiklash { background: var(--success-soft); color: var(--success); }
 .audit-ochirish, .audit-tarix_ochirish, .audit-hisobdan_chiqarish, .audit-kirish_xato, .audit-zaxira_ochirish { background: var(--danger-soft); color: var(--danger); }
-.audit-zaxira_tiklash, .audit-sql, .audit-huquq { background: var(--violet-soft); color: var(--violet); }
+.audit-zaxira_tiklash, .audit-sql, .audit-huquq, .audit-inv_yakunlash, .audit-inv_ochish { background: var(--violet-soft); color: var(--violet); }
 
 /* ===== Profil va xavfsizlik ===== */
 .sidebar-profile { display: flex; align-items: center; gap: 8px; min-width: 0; flex: 1; color: inherit; text-decoration: none; border-radius: var(--radius-sm); padding: 2px; margin: -2px; }
@@ -1564,3 +1564,70 @@ form.form-actions { margin: 0; }
     .sidebar, .topbar, .form-actions, .alert { display: none !important; }
 }
 .login-form .otp-input { max-width: none; width: 100%; }
+
+/* ===== Inventarizatsiya ===== */
+.table th.num, .table td.num { text-align: right; font-variant-numeric: tabular-nums; }
+.text-danger { color: var(--danger); }
+.check-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 6px 12px; }
+.inv-progress { height: 8px; border-radius: 99px; background: var(--surface-3); overflow: hidden; margin: 10px 0 6px; }
+.inv-progress > span { display: block; height: 100%; background: var(--success); border-radius: inherit; transition: width .3s ease; }
+.inv-progress-lg { height: 10px; margin: 0 0 12px; }
+.inv-counts { display: flex; flex-wrap: wrap; gap: 6px 18px; font-size: 0.85rem; color: var(--muted); }
+.inv-counts strong { color: var(--text); }
+.inv-counts .warn strong { color: var(--warning); }
+.inv-active { border-left: 3px solid var(--primary); }
+.inv-active-head { display: flex; justify-content: space-between; align-items: flex-start; gap: 12px; flex-wrap: wrap; }
+.inv-active-head h2 { margin: 6px 0 2px; font-size: 1.1rem; }
+.inv-active-head h2 a { color: inherit; text-decoration: none; }
+.inv-active-actions { display: flex; gap: 8px; flex-wrap: wrap; }
+.inv-stats { margin-bottom: 10px; }
+.inv-stats a.stat-card { color: inherit; text-decoration: none; }
+.inv-footer-actions { display: flex; gap: 8px; justify-content: flex-end; flex-wrap: wrap; margin: 4px 0 16px; }
+.badge.inv-n-topildi { background: var(--success-soft); color: var(--success); }
+.badge.inv-n-topilmadi { background: var(--danger-soft); color: var(--danger); }
+.badge.inv-n-kutilmoqda { background: var(--surface-3); color: var(--muted); }
+.badge.inv-n-kutilmagan { background: var(--warning-soft); color: var(--warning); }
+/* Skaner */
+.inv-scan-title { display: flex; flex-wrap: wrap; gap: 6px 16px; align-items: baseline; justify-content: space-between; }
+.inv-scan-form { display: grid; grid-template-columns: minmax(0, 1fr); gap: 8px; margin-top: 6px; }
+.inv-scan-row { display: flex; gap: 8px; min-width: 0; }
+.inv-scan-row .btn { flex: none; }
+.inv-scan-input { flex: 1; min-width: 0; font-size: 1.15rem; padding: 10px 12px; border: 2px solid var(--primary); border-radius: var(--radius-sm); background: var(--surface); color: var(--text); }
+.inv-scan-input:focus { outline: none; box-shadow: 0 0 0 3px var(--ring); }
+.inv-scan-joy { width: 100%; box-sizing: border-box; padding: 7px 10px; border: 1px solid var(--border-strong); border-radius: var(--radius-sm); background: var(--surface); color: var(--text); max-width: 360px; }
+.inv-cam { position: relative; margin-top: 10px; border-radius: var(--radius); overflow: hidden; background: #000; max-width: 520px; }
+.inv-cam video { display: block; width: 100%; max-height: 60vh; object-fit: cover; }
+.inv-cam-frame { position: absolute; inset: 18% 18%; border: 3px solid rgba(255, 255, 255, .85); border-radius: 12px; box-shadow: 0 0 0 999px rgba(0, 0, 0, .25); pointer-events: none; }
+.inv-cam #cam-close { position: absolute; top: 8px; right: 8px; }
+.inv-result { margin-top: 12px; padding: 12px 14px; border-radius: var(--radius); border: 1px solid; animation: invPop .25s ease; }
+.inv-result-title { font-weight: 700; font-size: 1.1rem; margin-bottom: 4px; }
+.inv-result-body { font-size: 0.9rem; line-height: 1.5; }
+.inv-result-ok { background: var(--success-soft); border-color: var(--success); color: var(--text); }
+.inv-result-ok .inv-result-title { color: var(--success); }
+.inv-result-warn { background: var(--warning-soft); border-color: var(--warning); }
+.inv-result-warn .inv-result-title { color: var(--warning); }
+.inv-result-info { background: var(--surface-3); border-color: var(--border-strong); }
+.inv-result-err { background: var(--danger-soft); border-color: var(--danger); }
+.inv-result-err .inv-result-title { color: var(--danger); }
+@keyframes invPop { from { transform: scale(.98); opacity: .4; } to { transform: none; opacity: 1; } }
+.inv-recent { list-style: none; margin: 0; padding: 0; display: grid; gap: 2px; }
+.inv-recent li { padding: 7px 10px; border-left: 3px solid var(--success); background: var(--surface-2, var(--surface)); border-radius: 4px; font-size: 0.88rem; }
+.inv-recent li.inv-n-kutilmagan { border-left-color: var(--warning); }
+.inv-recent li span { display: block; color: var(--muted); font-size: 0.78rem; }
+.inv-recent li.empty-text { border: none; }
+/* Qurilma kartasidagi blok */
+.inv-card { border-left: 3px solid var(--primary); }
+.inv-card.inv-found { border-left-color: var(--success); }
+.inv-card-head { display: flex; gap: 10px; align-items: flex-start; }
+.inv-card-head > .i { width: 22px; height: 22px; color: var(--primary); flex: none; margin-top: 2px; }
+.inv-card-status { margin-top: 4px; font-size: 0.88rem; color: var(--success); display: flex; align-items: center; gap: 6px; }
+.inv-card-status .i { width: 16px; height: 16px; }
+.inv-card-status.warn { color: var(--warning); }
+.inv-card-status.muted { color: var(--muted); }
+.inv-card-form { display: flex; gap: 8px; margin-top: 10px; flex-wrap: wrap; }
+.inv-card-form input { flex: 1; min-width: 160px; padding: 8px 10px; border: 1px solid var(--border-strong); border-radius: var(--radius-sm); background: var(--surface); color: var(--text); }
+@media (max-width: 600px) {
+    .hide-sm { display: none; }
+    .inv-scan-row .btn-lg { padding-left: 12px; padding-right: 12px; }
+    .inv-card-form .btn { flex: 1; justify-content: center; }
+}

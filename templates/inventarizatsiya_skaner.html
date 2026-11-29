@@ -1,0 +1,166 @@
+{% extends "base.html" %}
+{% block title %}{{ _("Skanerlash") }} - {{ inv.nomi }}{% endblock %}
+{% block footer %}{% endblock %}
+{% block content %}
+<div class="page-header">
+    <h1 class="page-title">{{ _("Skanerlash") }}</h1>
+    <div class="header-actions">
+        <a href="/inventarizatsiya/{{ inv.id }}" class="btn btn-secondary">{{ icon('table') }}{{ _("Natijalar") }}</a>
+    </div>
+</div>
+
+<div class="card inv-scan">
+    <div class="inv-scan-title"><strong>{{ inv.nomi }}</strong>
+        <span class="inv-counts"><span><strong id="st-topildi">{{ st.topildi }}</strong> / <span id="st-kutilgan">{{ st.kutilgan }}</span> {{ _("topildi") }}</span>
+        <span>{{ _("Qoldi:") }} <strong id="st-qoldi">{{ st.topilmadi }}</strong></span>
+        <span class="warn">{{ _("Ro'yxatda yo'q edi:") }} <strong id="st-kutilmagan">{{ st.kutilmagan }}</strong></span></span>
+    </div>
+    <div class="inv-progress"><span id="st-bar" style="width: {{ st.foiz }}%"></span></div>
+
+    <form id="scan-form" class="inv-scan-form" autocomplete="off">
+        <div class="inv-scan-row">
+            <input type="text" id="scan-kod" name="kod" class="inv-scan-input" inputmode="text" enterkeyhint="go"
+                   placeholder="{{ _('QR, inventar yoki seria raqami') }}" aria-label="{{ _('QR, inventar yoki seria raqami') }}" autofocus>
+            <button type="submit" class="btn btn-primary btn-lg">{{ icon('check-circle') }}<span class="hide-sm">{{ _("Belgilash") }}</span></button>
+            <button type="button" id="cam-btn" class="btn btn-secondary btn-lg" title="{{ _('Kamera') }}" aria-label="{{ _('Kamera') }}">{{ icon('camera') }}</button>
+        </div>
+        <input type="text" id="scan-joy" name="joy" maxlength="150" class="inv-scan-joy" placeholder="{{ _('Joy (ixtiyoriy): xona, qavat') }}">
+        <small class="form-hint" id="scan-hint">{{ _("USB yoki Bluetooth skaner shu maydonga yozadi va Enter bosadi. Qo'lda ham kiritish mumkin.") }}</small>
+    </form>
+
+    <div id="cam-wrap" class="inv-cam hidden">
+        <video id="cam-video" playsinline muted></video>
+        <div class="inv-cam-frame"></div>
+        <button type="button" id="cam-close" class="btn btn-secondary">{{ icon('x') }}{{ _("Yopish") }}</button>
+    </div>
+
+    <div id="scan-result" class="inv-result hidden" role="status" aria-live="polite">
+        <div class="inv-result-title" id="res-title"></div>
+        <div class="inv-result-body" id="res-body"></div>
+    </div>
+</div>
+
+<div class="card">
+    <h2>{{ _("Oxirgi topilganlar") }}</h2>
+    <ul class="inv-recent" id="recent">
+        {% for r in oxirgi %}
+        <li class="inv-n-{{ natija(r) }}"><strong>{{ r.inventar_raqami }}</strong> {{ r.turi }} {{ r.modeli }}<span>{{ r.topildi|vaqt }}{% if r.joy %} · {{ r.joy }}{% endif %}{% if r.topgan %} · {{ r.topgan }}{% endif %}</span></li>
+        {% else %}
+        <li class="empty-text" id="recent-empty">{{ _("Hali hech narsa skanerlanmagan") }}</li>
+        {% endfor %}
+    </ul>
+</div>
+
+<script>
+(function () {
+    var form = document.getElementById('scan-form'), kod = document.getElementById('scan-kod'),
+        joy = document.getElementById('scan-joy'), res = document.getElementById('scan-result'),
+        busy = false, lastCode = '', lastAt = 0;
+    try { joy.value = localStorage.getItem('inv-joy') || ''; } catch (e) {}
+    joy.addEventListener('change', function () { try { localStorage.setItem('inv-joy', joy.value); } catch (e) {} });
+
+    var audio;
+    function beep(ok) {
+        try {
+            audio = audio || new (window.AudioContext || window.webkitAudioContext)();
+            var o = audio.createOscillator(), g = audio.createGain();
+            o.frequency.value = ok ? 880 : 220; o.type = ok ? 'sine' : 'square';
+            g.gain.value = 0.08; o.connect(g); g.connect(audio.destination);
+            o.start(); o.stop(audio.currentTime + (ok ? 0.12 : 0.35));
+        } catch (e) {}
+        if (navigator.vibrate) navigator.vibrate(ok ? 60 : [80, 60, 80]);
+    }
+    function esc(s) { var d = document.createElement('div'); d.textContent = s == null ? '' : String(s); return d.innerHTML; }
+    function show(data) {
+        var cls = {topildi: 'ok', kutilmagan: 'warn', oldin: 'info', nomalum: 'err', yopiq: 'err'}[data.natija] || 'err';
+        res.className = 'inv-result inv-result-' + cls;
+        document.getElementById('res-title').textContent = data.xabar || '';
+        var q = data.qator, body = '';
+        if (q) {
+            body = '<strong>' + esc(q.inventar_raqami) + '</strong> · ' + esc(q.turi) + ' ' + esc(q.modeli) +
+                '<br>' + t('Seria raqami') + ': ' + esc(q.seria_raqami) +
+                (q.xodim ? '<br>' + t('Kimda edi') + ': ' + esc(q.xodim) + (q.bolim ? ' · ' + esc(q.bolim) : '') : '');
+        }
+        document.getElementById('res-body').innerHTML = body;
+        if (data.st) {
+            document.getElementById('st-topildi').textContent = data.st.topildi;
+            document.getElementById('st-kutilgan').textContent = data.st.kutilgan;
+            document.getElementById('st-qoldi').textContent = data.st.topilmadi;
+            document.getElementById('st-kutilmagan').textContent = data.st.kutilmagan;
+            document.getElementById('st-bar').style.width = data.st.foiz + '%';
+        }
+        if (q && (data.natija === 'topildi' || data.natija === 'kutilmagan')) {
+            var empty = document.getElementById('recent-empty'); if (empty) empty.remove();
+            var li = document.createElement('li');
+            li.className = 'inv-n-' + (q.kutilgan ? 'topildi' : 'kutilmagan');
+            li.innerHTML = '<strong>' + esc(q.inventar_raqami) + '</strong> ' + esc(q.turi) + ' ' + esc(q.modeli) +
+                '<span>' + esc(q.topildi) + (q.joy ? ' · ' + esc(q.joy) : '') + (q.topgan ? ' · ' + esc(q.topgan) : '') + '</span>';
+            var list = document.getElementById('recent');
+            list.insertBefore(li, list.firstChild);
+            while (list.children.length > 15) list.lastChild.remove();
+        }
+        beep(cls === 'ok' || cls === 'warn');
+    }
+    function submit(code) {
+        code = (code || '').trim();
+        if (!code || busy) return;
+        // Kamera bir kodni ketma-ket ko'p marta o'qiydi — 3 soniya ichida takrori yuborilmaydi
+        if (code === lastCode && Date.now() - lastAt < 3000) return;
+        lastCode = code; lastAt = Date.now(); busy = true;
+        var fd = new FormData(); fd.append('kod', code); fd.append('joy', joy.value);
+        try { localStorage.setItem('inv-joy', joy.value); } catch (e) {}
+        fetch('/inventarizatsiya/{{ inv.id }}/skan', {method: 'POST', body: fd, credentials: 'same-origin',
+              headers: {'X-CSRF-Token': window.csrfToken || ''}})
+            .then(function (r) {
+                if (r.status === 403 || r.redirected) { location.reload(); throw new Error('auth'); }
+                return r.json();
+            })
+            .then(show)
+            .catch(function (e) { if (e.message !== 'auth') show({natija: 'nomalum', xabar: t('Server bilan aloqa yo\'q. Qaytadan urinib ko\'ring.')}); })
+            .finally(function () { busy = false; kod.value = ''; if (!camOn) kod.focus(); });
+    }
+    form.addEventListener('submit', function (e) { e.preventDefault(); submit(kod.value); });
+
+    // ---- Kamera (BarcodeDetector: Chrome / Edge / Android) ----
+    var camBtn = document.getElementById('cam-btn'), wrap = document.getElementById('cam-wrap'),
+        video = document.getElementById('cam-video'), stream = null, camOn = false, detector = null;
+    var hint = document.getElementById('scan-hint');
+    function noCamera(msg) {
+        camBtn.disabled = true;
+        hint.textContent = msg;
+    }
+    if (!window.isSecureContext) {
+        noCamera(t("Kamera faqat HTTPS orqali ishlaydi. Telefonning oddiy kamerasi bilan QR yorliqni skanerlang — qurilma kartasi ochiladi, unda \"Topildi\" tugmasi bor."));
+    } else if (!('BarcodeDetector' in window)) {
+        noCamera(t("Bu brauzerda kamera orqali skanerlash yo'q. Telefonning oddiy kamerasi bilan QR yorliqni skanerlang — qurilma kartasi ochiladi, unda \"Topildi\" tugmasi bor."));
+    }
+    function stop() {
+        camOn = false;
+        if (stream) stream.getTracks().forEach(function (tr) { tr.stop(); });
+        stream = null; wrap.classList.add('hidden');
+    }
+    function loop() {
+        if (!camOn) return;
+        detector.detect(video).then(function (codes) {
+            if (codes && codes.length) submit(codes[0].rawValue);
+        }).catch(function () {}).finally(function () { if (camOn) setTimeout(loop, 250); });
+    }
+    camBtn.addEventListener('click', function () {
+        if (camOn) { stop(); return; }
+        BarcodeDetector.getSupportedFormats().then(function (fmts) {
+            var want = ['qr_code', 'code_128', 'code_39', 'ean_13', 'ean_8', 'data_matrix'].filter(function (f) { return fmts.indexOf(f) >= 0; });
+            detector = new BarcodeDetector({formats: want.length ? want : ['qr_code']});
+            return navigator.mediaDevices.getUserMedia({video: {facingMode: 'environment'}, audio: false});
+        }).then(function (s) {
+            stream = s; video.srcObject = s; wrap.classList.remove('hidden'); camOn = true;
+            return video.play();
+        }).then(loop).catch(function () {
+            stop();
+            show({natija: 'nomalum', xabar: t("Kameraga ruxsat berilmadi yoki kamera topilmadi")});
+        });
+    });
+    document.getElementById('cam-close').addEventListener('click', stop);
+    window.addEventListener('pagehide', stop);
+})();
+</script>
+{% endblock %}

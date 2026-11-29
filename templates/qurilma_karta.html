@@ -16,6 +16,41 @@
     </div>
 </div>
 
+{% if msg %}
+<div class="alert {{ 'alert-error' if request.query_params.get('kind') == 'error' else 'alert-success' }}">{{ _(msg) }}</div>
+{% endif %}
+
+{% if inv %}
+<div class="card inv-card {{ 'inv-found' if inv_qator and inv_qator.topildi else '' }}" id="inventarizatsiya">
+    <div class="inv-card-head">
+        {{ icon('scan') }}
+        <div>
+            <strong>{{ _("Inventarizatsiya") }}: {{ inv.nomi }}</strong>
+            {% if inv_qator and inv_qator.topildi %}
+            <div class="inv-card-status">{{ icon('check-circle') }} {{ _("Topilgan: {0}, {1}", inv_qator.topildi|vaqt, inv_qator.topgan or '—') }}{% if inv_qator.joy %} · {{ inv_qator.joy }}{% endif %}</div>
+            {% elif not inv_qator %}
+            <div class="inv-card-status warn">{{ _("Bu qurilma inventarizatsiya ro'yxatida yo'q. Belgilasangiz, \"ro'yxatda yo'q edi\" deb yoziladi.") }}</div>
+            {% else %}
+            <div class="inv-card-status muted">{{ _("Hali topilmagan") }}</div>
+            {% endif %}
+        </div>
+    </div>
+    {% if not (inv_qator and inv_qator.topildi) %}
+    <form method="post" action="/inventarizatsiya/{{ inv.id }}/belgilash/{{ q.id }}" class="inv-card-form">
+        <input type="text" name="joy" maxlength="150" placeholder="{{ _('Joy (ixtiyoriy): xona, qavat') }}" id="inv-joy">
+        <button type="submit" class="btn btn-success btn-lg">{{ icon('check-circle') }}{{ _("Topildi") }}</button>
+    </form>
+    <script>
+    (function () {  // oxirgi kiritilgan joy eslab qolinadi (bir xonada ketma-ket skanerlash uchun)
+        var f = document.getElementById('inv-joy');
+        try { f.value = localStorage.getItem('inv-joy') || ''; } catch (e) {}
+        f.form.addEventListener('submit', function () { try { localStorage.setItem('inv-joy', f.value); } catch (e) {} });
+    })();
+    </script>
+    {% endif %}
+</div>
+{% endif %}
+
 <div class="card">
     <div class="qk-grid">
         <div>

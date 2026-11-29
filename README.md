@@ -41,6 +41,9 @@ with full history, permissions, Excel export and a UI in **Uzbek, Russian and En
   the list or from an uploaded file (also across SQLite / PostgreSQL / MySQL)
 - **Audit log** — who changed what and when, field by field (old → new value), plus sign-ins,
   imports, backups and restores; filterable, exportable to Excel, per-device history
+- **Inventory check** — build the list of expected devices (by type, department, issued / in storage),
+  then scan QR labels, inventory or serial numbers with a phone camera, a USB/Bluetooth scanner or by
+  hand; see what was found, what is missing and what turned up unexpectedly; Excel report
 - **Security** — CSRF protection on every form, password policy (length, letters and digits,
   case, special characters, expiry), forced change at next sign-in, **two-step sign-in** with
   an authenticator app and one-time backup codes (optional or required for admins / everyone),
@@ -278,6 +281,33 @@ Filter by any column or export to Excel. *Device card → Change log* shows the 
 Nobody, admins included, can edit the log through the app. Old entries can be removed automatically after N days
 (default: keep forever).
 
+### Inventory check
+
+*Inventory check → New inventory check* builds the list of expected devices:
+- every device on record, only those issued to employees, or only those in storage;
+- optionally only certain types or one department.
+
+Written-off devices are left out. The list is a snapshot: the device, its holder and the holder's
+department at the start. Later edits don't change the report.
+
+There are three ways to mark a device as found:
+- **Scanner page** (*Scan*):
+  - Type or scan the QR label, inventory number or serial number. A USB or Bluetooth scanner works like a keyboard.
+  - Chrome and Edge on Android can also use the phone camera. The camera needs HTTPS.
+  - An optional *location* (room, floor) is remembered between scans.
+- **The phone's regular camera**: scanning a QR label opens the device card, which has a big *Found* button.
+- A device that isn't on the list (added later, written off, another type) is still recorded as
+  *not on the list*.
+
+The results page shows found / not found / not on the list with filters and an Excel export.
+
+Other actions:
+- A mark can be undone.
+- *Finish* closes the check, and it can be reopened.
+- Only one check can be open at a time.
+- Permissions: *view* shows the results, *add* starts a check, *edit* scans and finishes, *delete* deletes.
+  Someone with only *edit* can open device cards to mark them.
+
 ### Security
 
 - **Profile** (click your name at the bottom of the sidebar): change your password, turn on two-step
@@ -384,6 +414,7 @@ python test_ldap.py    # LDAP_URL=... bilan — haqiqiy LDAP server sinovi
 python test_dbcompat.py
 python test_audit_zaxira.py   # oxirida: bazani zaxiradan tiklaydi va sessiyalarni bekor qiladi
 python test_xavfsizlik.py
+python test_inventar.py
 # PostgreSQL / MySQL: serverni va testlarni DATABASE_URL=... bilan ishga tushiring; test_copy_db.py — ko'chirish testi
 ```
 
@@ -426,6 +457,9 @@ qaytarib olish va hisobdan chiqarishni yurituvchi veb-ilova.
   ro'yxatdan yoki yuklangan fayldan tiklash (SQLite / PostgreSQL / MySQL o'rtasida ham)
 - **Audit jurnali** — kim, qachon, nimani o'zgartirgani maydonma-maydon (eski → yangi qiymat), shuningdek
   kirishlar, import, zaxira va tiklash; filtr, Excel eksport, har bir qurilma tarixi
+- **Inventarizatsiya** — kutilgan qurilmalar ro'yxati (turi, bo'lim, berilgan / omborda bo'yicha), so'ng
+  QR yorliq, inventar yoki seria raqamini telefon kamerasi, USB/Bluetooth skaner yoki qo'lda skanerlash;
+  nima topildi, nima yo'q va nima kutilmaganda chiqdi — ko'rinadi; Excel hisobot
 - **Xavfsizlik** — barcha formalarda CSRF himoyasi, parol talablari (uzunlik, harf va raqam, katta-kichik
   harf, maxsus belgi, amal qilish muddati), keyingi kirishda majburiy almashtirish, telefondagi ilova va
   bir martalik zaxira kodlar bilan **ikki bosqichli kirish** (ixtiyoriy yoki adminlar / hamma uchun
@@ -582,6 +616,31 @@ teskarisi ham.
 xodim, qurilma, berish/qaytarish, foydalanuvchi va huquqlar, sozlamalar, kirishlar, import, zaxira va
 tiklash. Jurnal filtrlanadi va Excelga eksport qilinadi. *Qurilma kartasi → O'zgarishlar jurnali* bitta
 qurilma tarixini ko'rsatadi.
+
+**Inventarizatsiya.** *Inventarizatsiya → Yangi inventarizatsiya* kutilgan qurilmalar ro'yxatini tuzadi:
+- hisobdagi barcha qurilmalar, faqat xodimlardagilar yoki faqat omborda turganlar;
+- xohlasangiz faqat ayrim turlar yoki bitta bo'lim.
+
+Hisobdan chiqarilganlar kirmaydi. Ro'yxat nusxa sifatida olinadi: qurilma, boshlanganda kimda ekani va
+uning bo'limi. Keyingi o'zgarishlar hisobotni o'zgartirmaydi.
+
+Qurilmani topildi deb belgilashning uch yo'li bor:
+- **Skaner sahifasi** (*Skanerlash*):
+  - QR yorliq, inventar yoki seria raqami kiritiladi. USB yoki Bluetooth skaner klaviatura kabi yozadi.
+  - Android'dagi Chrome va Edge'da telefon kamerasi ham ishlaydi. Kamera uchun HTTPS kerak.
+  - Ixtiyoriy *joy* (xona, qavat) eslab qolinadi.
+- **Telefonning oddiy kamerasi:** QR yorliq skanerlansa, qurilma kartasi ochiladi va unda katta *Topildi* tugmasi bor.
+- Ro'yxatda bo'lmagan qurilma (keyin qo'shilgan, hisobdan chiqarilgan, boshqa turdagi) ham yoziladi va
+  *ro'yxatda yo'q edi* deb ko'rsatiladi.
+
+Natijalar sahifasida topildi / topilmadi / ro'yxatda yo'q edi bo'yicha filtr va Excel eksport bor.
+
+Boshqa amallar:
+- Belgini bekor qilish mumkin.
+- *Yakunlash* inventarizatsiyani yopadi, uni qayta ochish ham mumkin.
+- Bir vaqtda faqat bitta inventarizatsiya ochiq bo'ladi.
+- Huquqlar: *ko'rish* — natijalar, *qo'shish* — boshlash, *tahrirlash* — skanerlash va yakunlash,
+  *o'chirish* — o'chirish. Faqat skanerlash huquqi bor xodim belgilash uchun qurilma kartasini ochadi.
 
 **Xavfsizlik.**
 - **Profil** (yon panel pastidagi ismingizni bosing): parolni almashtirish, ikki bosqichli kirishni yoqish,

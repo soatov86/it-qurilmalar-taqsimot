@@ -37,7 +37,7 @@
                 <td>{{ y.ip or '—' }}</td>
                 <td><span class="audit-amal audit-{{ y.amal }}">{{ _(amal_labels.get(y.amal, y.amal)) }}</span></td>
                 <td>{% if y.obyekt_id and y.obyekt in ('qurilma', 'xodim', 'foydalanuvchi', 'maydon') %}<a href="/admin/audit?obyekt={{ y.obyekt }}&oid={{ y.obyekt_id }}" title="{{ _('Shu obyekt tarixi') }}">{{ _(obyekt_labels.get(y.obyekt, y.obyekt)) }}</a>{% else %}{{ _(obyekt_labels.get(y.obyekt, y.obyekt)) }}{% endif %}</td>
-                <td class="audit-nomi">{% if y.obyekt == 'qurilma' and y.obyekt_id %}<a href="/q/{{ y.obyekt_id }}">{{ y.nomi or '—' }}</a>{% elif y.obyekt == 'zaxira' and y.nomi %}{{ y.nomi|wbr }}{% else %}{{ _(y.nomi) if y.nomi else '—' }}{% endif %}</td>
+                <td class="audit-nomi">{% if y.obyekt == 'qurilma' and y.obyekt_id %}<a href="/q/{{ y.obyekt_id }}">{{ y.nomi or '—' }}</a>{% elif y.obyekt == 'inventarizatsiya' and y.obyekt_id and y.amal != 'ochirish' %}<a href="/inventarizatsiya/{{ y.obyekt_id }}">{{ y.nomi or '—' }}</a>{% elif y.obyekt == 'zaxira' and y.nomi %}{{ y.nomi|wbr }}{% else %}{{ _(y.nomi) if y.nomi else '—' }}{% endif %}</td>
                 <td class="audit-changes">
                     {% for f, a, b in r.changes %}
                     <div class="ch">{% if f %}<span class="ch-f">{{ f }}:</span> {% endif %}{% if y.amal in ('qoshish', 'berish', 'tarix_qoshish', 'hisobdan_chiqarish', 'tiklash') and a == '—' %}<span class="ch-new">{{ b }}</span>{% elif b == '—' and y.amal in ('ochirish', 'tarix_ochirish') %}<span class="ch-old">{{ a }}</span>{% else %}<span class="ch-old">{{ a }}</span> → <span class="ch-new">{{ b }}</span>{% endif %}</div>

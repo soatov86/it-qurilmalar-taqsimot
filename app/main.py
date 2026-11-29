@@ -7,14 +7,14 @@ from fastapi.staticfiles import StaticFiles
 from fastapi.templating import Jinja2Templates
 from markupsafe import Markup
 from sqlalchemy import MetaData, Boolean, Date, DateTime, Float, Integer, String, delete, func, inspect, select, text, type_coerce, update
-from sqlalchemy import and_
+from sqlalchemy import and_, case
 from sqlalchemy.orm import Session, aliased, contains_eager, joinedload
 import json
 import logging
 import os
 import re
 
-from . import audit, backup, crud, excel_io, models, schemas, security
+from . import audit, backup, crud, excel_io, inventar, models, schemas, security
 from . import auth as auth_mod
 from .auth import (
     clear_session,
@@ -1653,7 +1653,8 @@ def qurilma_karta(request: Request, qurilma_id: int, db: Session = Depends(get_d
     if user is None:
         raise HTTPException(status_code=401, detail="Avval tizimga kiring")
     account_gate(db, user)
-    if not any(crud.user_has_perm(db, user, p, "view") for p in ("qurilmalar", "taqsimot", "tarix")):
+    inv_edit = crud.user_has_perm(db, user, "inventarizatsiya", "edit")
+    if not inv_edit and not any(crud.user_has_perm(db, user, p, "view") for p in ("qurilmalar", "taqsimot", "tarix")):
         raise HTTPException(status_code=403, detail="Ruxsat yo'q")
     q = crud.get_qurilma(db, qurilma_id)
     if not q:
@@ -1669,10 +1670,13 @@ def qurilma_karta(request: Request, qurilma_id: int, db: Session = Depends(get_d
     if q.status == models.QURILMA_BERILGAN:
         last_id = db.query(func.max(T.id)).filter(T.qurilma_id == q.id).scalar()
         faol = next((t for t in tarix if t.id == last_id), None) or (crud.get_taqsimot(db, last_id) if last_id else None)
+    inv = inventar.ochiq(db) if inv_edit else None
+    inv_qator = inventar.qator_of(db, inv.id, q.id) if inv else None
     return templates.TemplateResponse(
         request,
         "qurilma_karta.html",
-        context(request, q=q, tarix=tarix, jami=jami, faol=faol,
+        context(request, q=q, tarix=tarix, jami=jami, faol=faol, inv=inv, inv_qator=inv_qator,
+                msg=request.query_params.get("msg"),
                 maydonlar=crud.get_maydonlar(db), qv=crud.qiymatlar_map(db, [q.id]).get(q.id, {}),
                 qr=_qr_svg(_qurilma_qr_url(_tizim_manzili(request, crud.get_sozlamalar(db)), q))),
     )
@@ -2993,3 +2997,242 @@ def admin_audit_excel(request: Request, db: Session = Depends(get_db)):
     )
     data = build_xlsx(_("Audit jurnali"), [_(h) for h in headers], rows)
     return _excel_response(data, "audit_jurnali.xlsx")
+
+
+# ---------- Inventarizatsiya ----------
+def _inv_or_404(db: Session, inv_id: int) -> models.Inventarizatsiya:
+    inv = db.get(models.Inventarizatsiya, inv_id)
+    if inv is None:
+        raise HTTPException(status_code=404, detail="Inventarizatsiya topilmadi")
+    return inv
+
+
+def _inv_redirect(request: Request, path: str, msg: str, error: bool = False, *args):
+    from urllib.parse import quote
+    text_ = make_translator(get_lang(request))(msg, *args)
+    sep = "&" if "?" in path else "?"
+    return redirect(f"{path}{sep}msg={quote(text_, safe='')}{'&kind=error' if error else ''}")
+
+
+@app.get("/inventarizatsiya", response_class=HTMLResponse)
+def inventarizatsiya_list(request: Request, db: Session = Depends(get_db)):
+    user = require_perm(request, db, "inventarizatsiya", "view")
+    I = models.Inventarizatsiya
+    invs = db.query(I).options(joinedload(I.created_by_user)).order_by(I.id.desc()).all()
+    _ = make_translator(get_lang(request))
+    return templates.TemplateResponse(request, "inventarizatsiya.html", context(
+        request, invs=invs, stats=inventar.stats(db, [i.id for i in invs]), ochiq=inventar.ochiq(db),
+        filtr_text={i.id: inventar.filtr_text(i, _) for i in invs}, turlar=inventar.turlar(db),
+        bolimlar=inventar.bolimlar(db), qamrov=inventar.QAMROV, holat_labels=models.INV_HOLAT_LABELS,
+        can_add=crud.user_has_perm(db, user, "inventarizatsiya", "add"),
+        msg=request.query_params.get("msg"), bugun=date.today().strftime("%d.%m.%Y")))
+
+
+@app.post("/inventarizatsiya/create")
+async def inventarizatsiya_create(request: Request, db: Session = Depends(get_db)):
+    user = require_perm(request, db, "inventarizatsiya", "add")
+    form = await request.form()
+    if inventar.ochiq(db) is not None:
+        return _inv_redirect(request, "/inventarizatsiya", "Avvalgi inventarizatsiya hali yakunlanmagan", True)
+    nomi = str(form.get("nomi") or "").strip()[:150]
+    if not nomi:
+        return _inv_redirect(request, "/inventarizatsiya", "Nomini kiriting", True)
+    qamrov = str(form.get("qamrov") or "hammasi")
+    qamrov = qamrov if qamrov in inventar.QAMROV else "hammasi"
+    tanlangan = [str(t) for t in form.getlist("turi") if str(t).strip()]
+    bolim = str(form.get("bolim") or "").strip() or None
+    with audit.suppressed(db):
+        inv = inventar.create(db, nomi, str(form.get("izoh") or "").strip()[:2000], tanlangan, bolim, qamrov, user.id)
+    soni = inventar.stats(db, [inv.id])[inv.id]["kutilgan"]
+    audit.log(db, "qoshish", "inventarizatsiya", inv.id, inv.nomi,
+              {"kutilgan": [None, soni], "filtr": [None, inventar.filtr_text(inv, lambda s, *a: s)]})
+    db.commit()
+    return redirect(f"/inventarizatsiya/{inv.id}")
+
+
+def _inv_query(db: Session, inv: models.Inventarizatsiya, translate):
+    R = models.InventarizatsiyaQator
+    nat = inventar.natija_expr()
+    query = db.query(R).filter(R.inv_id == inv.id).order_by(
+        case((nat == "kutilmagan", 0), (nat == "topilmadi", 1), else_=2), R.topildi.desc(), R.inventar_raqami)
+    # Ustunlar tartibi shablondagi bilan bir xil
+    filters = [
+        status_filter(nat, inventar.natija_labels(inv), translate),
+        text_filter(R.inventar_raqami),
+        text_filter(R.turi),
+        text_filter(R.modeli),
+        text_filter(R.seria_raqami),
+        text_filter(R.xodim),
+        text_filter(R.bolim),
+        datetime_filter(R.topildi),
+        text_filter(R.topgan),
+        text_filter(R.joy),
+    ]
+    return query, filters
+
+
+@app.get("/inventarizatsiya/{inv_id}", response_class=HTMLResponse)
+def inventarizatsiya_view(request: Request, inv_id: int, db: Session = Depends(get_db)):
+    user = require_perm(request, db, "inventarizatsiya", "view")
+    inv = _inv_or_404(db, inv_id)
+    _ = make_translator(get_lang(request))
+    query, filters = _inv_query(db, inv, _)
+    pg = paginate(request, query, filters, per_default=25)
+    other = inventar.ochiq(db)
+    return templates.TemplateResponse(request, "inventarizatsiya_natija.html", context(
+        request, inv=inv, pg=pg, st=inventar.stats(db, [inv.id])[inv.id], natija=inventar.natija,
+        natija_labels=inventar.natija_labels(inv), filtr_text=inventar.filtr_text(inv, _),
+        can_edit=crud.user_has_perm(db, user, "inventarizatsiya", "edit"),
+        can_delete=crud.user_has_perm(db, user, "inventarizatsiya", "delete"),
+        boshqa_ochiq=other is not None and other.id != inv.id, msg=request.query_params.get("msg")))
+
+
+@app.get("/inventarizatsiya/{inv_id}/excel")
+def inventarizatsiya_excel(request: Request, inv_id: int, db: Session = Depends(get_db)):
+    require_perm(request, db, "inventarizatsiya", "view")
+    inv = _inv_or_404(db, inv_id)
+    _ = make_translator(get_lang(request))
+    query, filters = _inv_query(db, inv, _)
+    items = _apply_column_filters(request, query, filters).limit(200000).all()
+    labels = inventar.natija_labels(inv)
+    headers = ["Natija", "Inventar raqami", "Turi", "Modeli", "Seria raqami", "Kimda edi", "Bo'lim",
+               "Topilgan vaqti", "Kim topdi", "Joy"]
+    rows = ((_(labels[inventar.natija(r)]), r.inventar_raqami, r.turi, r.modeli, r.seria_raqami, r.xodim or "",
+             r.bolim or "", _fmt_vaqt(r.topildi) if r.topildi else "", r.topgan or "", r.joy or "") for r in items)
+    data = build_xlsx(_("Inventarizatsiya"), [_(h) for h in headers], rows)
+    return _excel_response(data, f"inventarizatsiya_{inv.id}.xlsx")
+
+
+@app.get("/inventarizatsiya/{inv_id}/skaner", response_class=HTMLResponse)
+def inventarizatsiya_skaner(request: Request, inv_id: int, db: Session = Depends(get_db)):
+    require_perm(request, db, "inventarizatsiya", "edit")
+    inv = _inv_or_404(db, inv_id)
+    if inv.holat != models.INV_OCHIQ:
+        return redirect(f"/inventarizatsiya/{inv.id}")
+    R = models.InventarizatsiyaQator
+    oxirgi = (db.query(R).filter(R.inv_id == inv.id, R.topildi.isnot(None))
+              .order_by(R.topildi.desc(), R.id.desc()).limit(15).all())
+    return templates.TemplateResponse(request, "inventarizatsiya_skaner.html", context(
+        request, inv=inv, st=inventar.stats(db, [inv.id])[inv.id], oxirgi=oxirgi, natija=inventar.natija))
+
+
+def _qator_json(r) -> dict:
+    return {"id": r.id, "qurilma_id": r.qurilma_id, "inventar_raqami": r.inventar_raqami, "turi": r.turi,
+            "modeli": r.modeli, "seria_raqami": r.seria_raqami, "xodim": r.xodim or "", "bolim": r.bolim or "",
+            "topildi": _fmt_vaqt(r.topildi) if r.topildi else "", "topgan": r.topgan or "", "joy": r.joy or "",
+            "kutilgan": bool(r.kutilgan)}
+
+
+def _do_mark(db: Session, inv, qurilma, user, joy):
+    from sqlalchemy.exc import IntegrityError
+    try:
+        nat, r = inventar.mark(db, inv, qurilma, user.login, joy)
+        db.commit()
+    except IntegrityError:  # ikki kishi bir vaqtda skanerladi
+        db.rollback()
+        r = inventar.qator_of(db, inv.id, qurilma.id)
+        nat = "oldin"
+    return nat, r
+
+
+@app.post("/inventarizatsiya/{inv_id}/skan")
+def inventarizatsiya_skan(request: Request, inv_id: int, kod: str = Form(""), joy: str = Form(""),
+                          db: Session = Depends(get_db)):
+    """Skanerlangan kod (JSON javob — skaner sahifasi uchun)."""
+    user = require_perm(request, db, "inventarizatsiya", "edit")
+    inv = _inv_or_404(db, inv_id)
+    _ = make_translator(get_lang(request))
+    if inv.holat != models.INV_OCHIQ:
+        return JSONResponse({"natija": "yopiq", "xabar": _("Inventarizatsiya yakunlangan")}, status_code=409)
+    kod = (kod or "").strip()[:300]
+    q = inventar.find_device(db, kod)
+    if q is None:
+        return JSONResponse({"natija": "nomalum", "xabar": _("Bunday qurilma topilmadi: {0}", kod[:100])})
+    nat, r = _do_mark(db, inv, q, user, joy)
+    if nat == "oldin":
+        xabar = _("Avval belgilangan: {0} ({1})", _fmt_vaqt(r.topildi) if r and r.topildi else "",
+                  (r.topgan if r else "") or "—")
+    elif nat == "kutilmagan":
+        xabar = _("Hisobdan chiqarilgan qurilma topildi — qo'shildi") \
+            if q.status == models.QURILMA_HISOB_CHIQARILGAN else _("Ro'yxatda yo'q edi — qo'shildi")
+    else:
+        xabar = _("Topildi")
+    return JSONResponse({"natija": nat, "xabar": xabar, "qator": _qator_json(r) if r else None,
+                         "st": inventar.stats(db, [inv.id])[inv.id]})
+
+
+@app.post("/inventarizatsiya/{inv_id}/belgilash/{qurilma_id}")
+def inventarizatsiya_belgilash(request: Request, inv_id: int, qurilma_id: int, joy: str = Form(""),
+                               db: Session = Depends(get_db)):
+    """Qurilma kartasidagi "Topildi" tugmasi (telefonning oddiy kamerasi bilan QR skanerlanganda)."""
+    user = require_perm(request, db, "inventarizatsiya", "edit")
+    inv = _inv_or_404(db, inv_id)
+    q = crud.get_qurilma(db, qurilma_id)
+    if q is None:
+        raise HTTPException(status_code=404, detail="Qurilma topilmadi")
+    if inv.holat != models.INV_OCHIQ:
+        return _inv_redirect(request, f"/q/{q.id}", "Inventarizatsiya yakunlangan", True)
+    nat, _r = _do_mark(db, inv, q, user, joy)
+    msg = {"topildi": "Topildi deb belgilandi", "kutilmagan": "Ro'yxatda yo'q edi — qo'shildi",
+           "oldin": "Avval belgilangan"}[nat]
+    return _inv_redirect(request, f"/q/{q.id}", msg)
+
+
+@app.post("/inventarizatsiya/{inv_id}/qator/{qator_id}/bekor")
+def inventarizatsiya_bekor(request: Request, inv_id: int, qator_id: int, db: Session = Depends(get_db)):
+    """Adashib belgilanganini bekor qilish (ro'yxatda yo'q edi — qator o'chiriladi)."""
+    require_perm(request, db, "inventarizatsiya", "edit")
+    inv = _inv_or_404(db, inv_id)
+    r = db.get(models.InventarizatsiyaQator, qator_id)
+    back = _safe_next(request.query_params.get("next")) or f"/inventarizatsiya/{inv.id}"
+    if r is None or r.inv_id != inv.id:
+        return _inv_redirect(request, back, "Yozuv topilmadi", True)
+    if inv.holat != models.INV_OCHIQ:
+        return _inv_redirect(request, back, "Inventarizatsiya yakunlangan", True)
+    if r.kutilgan:
+        r.topildi = r.topgan = r.joy = None
+    else:
+        db.delete(r)
+    db.commit()
+    return _inv_redirect(request, back, "Belgi bekor qilindi")
+
+
+@app.post("/inventarizatsiya/{inv_id}/yakunlash")
+def inventarizatsiya_yakunlash(request: Request, inv_id: int, db: Session = Depends(get_db)):
+    user = require_perm(request, db, "inventarizatsiya", "edit")
+    inv = _inv_or_404(db, inv_id)
+    if inv.holat == models.INV_OCHIQ:
+        inv.holat, inv.yakunlangan, inv.updated_by = models.INV_YAKUNLANGAN, datetime.now().replace(microsecond=0), user.id
+        st = inventar.stats(db, [inv.id])[inv.id]
+        audit.log(db, "inv_yakunlash", "inventarizatsiya", inv.id, inv.nomi,
+                  {k: [None, st[k]] for k in ("kutilgan", "topildi", "topilmadi", "kutilmagan")})
+        db.commit()
+    return _inv_redirect(request, f"/inventarizatsiya/{inv.id}", "Inventarizatsiya yakunlandi")
+
+
+@app.post("/inventarizatsiya/{inv_id}/ochish")
+def inventarizatsiya_ochish(request: Request, inv_id: int, db: Session = Depends(get_db)):
+    user = require_perm(request, db, "inventarizatsiya", "edit")
+    inv = _inv_or_404(db, inv_id)
+    other = inventar.ochiq(db)
+    if other is not None and other.id != inv.id:
+        return _inv_redirect(request, f"/inventarizatsiya/{inv.id}", "Avvalgi inventarizatsiya hali yakunlanmagan", True)
+    if inv.holat != models.INV_OCHIQ:
+        inv.holat, inv.yakunlangan, inv.updated_by = models.INV_OCHIQ, None, user.id
+        audit.log(db, "inv_ochish", "inventarizatsiya", inv.id, inv.nomi)
+        db.commit()
+    return _inv_redirect(request, f"/inventarizatsiya/{inv.id}", "Inventarizatsiya qayta ochildi")
+
+
+@app.post("/inventarizatsiya/{inv_id}/delete")
+def inventarizatsiya_delete(request: Request, inv_id: int, db: Session = Depends(get_db)):
+    require_perm(request, db, "inventarizatsiya", "delete")
+    inv = _inv_or_404(db, inv_id)
+    st = inventar.stats(db, [inv.id])[inv.id]
+    R = models.InventarizatsiyaQator
+    nomi = inv.nomi
+    db.query(R).filter(R.inv_id == inv.id).delete(synchronize_session=False)
+    db.query(models.Inventarizatsiya).filter(models.Inventarizatsiya.id == inv.id).delete(synchronize_session=False)
+    audit.log(db, "ochirish", "inventarizatsiya", inv_id, nomi, {k: [st[k], None] for k in ("kutilgan", "topildi")})
+    db.commit()
+    return _inv_redirect(request, "/inventarizatsiya", "Inventarizatsiya o'chirildi")

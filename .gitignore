@@ -47,3 +47,9 @@ _scrypt_chk.py
 .idea/
 Thumbs.db
 .DS_Store
+
+# Yuklangan logotip (DATA_DIR = loyiha papkasi bo'lsa)
+logo-*.png
+logo-*.jpg
+logo-*.webp
+logo-*.gif

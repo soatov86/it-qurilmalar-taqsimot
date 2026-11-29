@@ -77,6 +77,9 @@ jobs:
       - name: Security tests (CSRF, password policy, two-step sign-in)
         run: python test_xavfsizlik.py
 
+      - name: Inventory check tests
+        run: python test_inventar.py
+
       - name: Server log
         if: always()
         run: cat server.log
@@ -143,6 +146,7 @@ jobs:
           python test_dbcompat.py
           python test_audit_zaxira.py
           python test_xavfsizlik.py
+          python test_inventar.py
 
       - name: Copy SQLite -> ${{ matrix.db }} (copy_db.py)
         run: |

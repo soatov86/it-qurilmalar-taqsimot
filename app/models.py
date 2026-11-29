@@ -38,7 +38,7 @@ QURILMA_STATUS_LABELS = {
 }
 
 # Ruhsat boshqariladigan sahifalar va ularning amallari
-PERM_PAGES = ["dashboard", "xodimlar", "qurilmalar", "taqsimot", "tarix"]
+PERM_PAGES = ["dashboard", "xodimlar", "qurilmalar", "taqsimot", "tarix", "inventarizatsiya"]
 PERM_ACTIONS = ["view", "add", "edit", "delete"]
 
 # Har bir sahifada mavjud amallar
@@ -50,6 +50,8 @@ PAGE_ACTIONS = {
     "qurilmalar": ["view", "add", "edit", "delete"],
     "taqsimot": ["view"],
     "tarix": ["view", "add", "edit", "delete"],
+    # inventarizatsiya: ko'rish (natijalar), qo'shish (yangisini boshlash), tahrirlash (skanerlash, yakunlash), o'chirish
+    "inventarizatsiya": ["view", "add", "edit", "delete"],
 }
 
 PAGE_LABELS = {
@@ -58,6 +60,7 @@ PAGE_LABELS = {
     "qurilmalar": "Qurilmalar",
     "taqsimot": "Qurilmalar statusi",
     "tarix": "Qurilmalar tarixi",
+    "inventarizatsiya": "Inventarizatsiya",
 }
 
 # Sahifa -> URL (login keyingi yo'nalish uchun)
@@ -67,6 +70,7 @@ PAGE_PATHS = {
     "qurilmalar": "/qurilmalar",
     "taqsimot": "/taqsimot",
     "tarix": "/taqsimot/tarix",
+    "inventarizatsiya": "/inventarizatsiya",
 }
 
 ACTION_LABELS = {
@@ -77,7 +81,10 @@ ACTION_LABELS = {
 }
 
 # Har bir (sahifa, amal) juftligi uchun aniqroq nomlar (bo'sh = odatiy ACTION_LABELS ishlatiladi)
-ACTION_LABELS_OVERRIDES = {}
+ACTION_LABELS_OVERRIDES = {
+    ("inventarizatsiya", "add"): "Boshlash",
+    ("inventarizatsiya", "edit"): "Skanerlash va yakunlash",
+}
 
 
 def action_label(page: str, action: str) -> str:
@@ -324,3 +331,69 @@ class Taqsimot(Base):
     updated_by_user = relationship("User", foreign_keys=[updated_by])
     xodim = relationship("Xodim", back_populates="taqsimotlar")
     qurilma = relationship("Qurilma", back_populates="taqsimotlar")
+
+
+# ---------- Inventarizatsiya ----------
+INV_OCHIQ = "ochiq"
+INV_YAKUNLANGAN = "yakunlangan"
+INV_HOLAT_LABELS = {INV_OCHIQ: "Davom etmoqda", INV_YAKUNLANGAN: "Yakunlangan"}
+
+# Qator natijasi (hisoblanadi): topildi / topilmadi (yakunlanguncha — kutilmoqda) / kutilmagan
+INV_NATIJA_LABELS = {
+    "topildi": "Topildi",
+    "topilmadi": "Topilmadi",
+    "kutilmoqda": "Kutilmoqda",
+    "kutilmagan": "Ro'yxatda yo'q edi",
+}
+
+
+class Inventarizatsiya(Base):
+    """Inventarizatsiya (qurilmalarni joyida tekshirish) — boshlanganda kutilgan qurilmalar ro'yxati olinadi."""
+
+    __tablename__ = "inventarizatsiyalar"
+
+    id = Column(Integer, primary_key=True, index=True)
+    nomi = Column(String(150), nullable=False)
+    izoh = Column(Text, nullable=True)
+    holat = Column(String(20), default=INV_OCHIQ, nullable=False, index=True)
+    boshlangan = Column(DateTime, nullable=False)
+    yakunlangan = Column(DateTime, nullable=True)
+    filtr = Column(Text, nullable=True)  # ro'yxat qanday tuzilgani (JSON: turlar, bo'lim, holat)
+    created_by = Column(Integer, ForeignKey("users.id"), nullable=True)
+    updated_by = Column(Integer, ForeignKey("users.id"), nullable=True)
+
+    created_by_user = relationship("User", foreign_keys=[created_by])
+    updated_by_user = relationship("User", foreign_keys=[updated_by])
+    qatorlar = relationship("InventarizatsiyaQator", back_populates="inventarizatsiya",
+                            cascade="all, delete-orphan", passive_deletes=True)
+
+
+class InventarizatsiyaQator(Base):
+    """Inventarizatsiyadagi bitta qurilma: boshlangandagi holati (nusxa) va topilgani.
+
+    Qurilma ma'lumotlari nusxalanadi — qurilma keyin o'zgartirilsa yoki o'chirilsa ham hisobot o'zgarmaydi.
+    `kutilgan=False` — ro'yxatda yo'q edi, lekin skanerlandi (masalan, hisobdan chiqarilgan qurilma topildi).
+    """
+
+    __tablename__ = "inventarizatsiya_qatorlari"
+    __table_args__ = (
+        UniqueConstraint("inv_id", "qurilma_id", name="uq_inv_qurilma"),
+        Index("ix_inv_qator_topildi", "inv_id", "topildi"),
+    )
+
+    id = Column(Integer, primary_key=True, index=True)
+    inv_id = Column(Integer, ForeignKey("inventarizatsiyalar.id", ondelete="CASCADE"), nullable=False)
+    qurilma_id = Column(Integer, ForeignKey("qurilmalar.id", ondelete="SET NULL"), nullable=True)
+    inventar_raqami = Column(String(50), nullable=False)
+    turi = Column(String(50), nullable=False)
+    modeli = Column(String(150), nullable=False)
+    seria_raqami = Column(String(100), nullable=False)
+    status = Column(String(30), nullable=True)      # boshlangandagi status
+    xodim = Column(String(200), nullable=True)      # boshlanganda kimda edi: "1234 Ism Familiya"
+    bolim = Column(String(150), nullable=True)      # o'sha xodimning bo'limi
+    kutilgan = Column(Boolean, default=True, nullable=False)
+    topildi = Column(DateTime, nullable=True)
+    topgan = Column(String(50), nullable=True)      # kim skanerladi (login)
+    joy = Column(String(150), nullable=True)        # qayerda topildi (xona, qavat ...)
+
+    inventarizatsiya = relationship("Inventarizatsiya", back_populates="qatorlar")
